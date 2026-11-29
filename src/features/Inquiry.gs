@@ -228,7 +228,8 @@ function iqfCleanupGroups_(d) {
   targets.forEach(function (t) {
     if (!by[t.studentId]) {
       var s = byId[t.studentId] || {};
-      by[t.studentId] = { studentId: t.studentId, label: s.name ? s.grade + '. ' + s.name : '(명단에 없는 학생)', leaveDate: t.leaveDate, leaveKo: foodDateKo_(t.leaveDate), since: t.since, fileIds: {}, recordIds: [] };
+      var lr = statusRowOn_(d.changes, t.studentId, '학사', d.today), kind = lr && String(lr.memo || '').indexOf('[일괄]') === 0 ? '졸업' : '퇴실';   // 학년 일괄 퇴실(R20)은 졸업으로 기록된다
+      by[t.studentId] = { studentId: t.studentId, leaveKind: kind, label: s.name ? s.grade + '. ' + s.name : '(명단에 없는 학생)', leaveDate: t.leaveDate, leaveKo: foodDateKo_(t.leaveDate), since: t.since, fileIds: {}, recordIds: [] };
       order.push(t.studentId);
     }
     by[t.studentId].fileIds[t.fileId] = true;
@@ -238,7 +239,7 @@ function iqfCleanupGroups_(d) {
   var students = order.map(function (id) {
     var g = by[id];
     Object.keys(g.fileIds).forEach(function (f) { files[f] = true; });
-    return { studentId: g.studentId, label: g.label, leaveDate: g.leaveDate, leaveKo: g.leaveKo, since: g.since, files: Object.keys(g.fileIds).length, recordIds: g.recordIds };
+    return { studentId: g.studentId, leaveKind: g.leaveKind, label: g.label, leaveDate: g.leaveDate, leaveKo: g.leaveKo, since: g.since, files: Object.keys(g.fileIds).length, recordIds: g.recordIds };
   });
   return { students: students, totalFiles: Object.keys(files).length, totalStudents: students.length, targets: targets };
 }
@@ -254,7 +255,7 @@ function iqfHomeInfo_(user, role) {
 function getInquiryCleanup() {
   requirePermission_('inquiry.cleanup');
   var g = iqfCleanupGroups_(iqfLoad_());
-  return { ok: true, students: g.students.map(function (s) { return { studentId: s.studentId, label: s.label, leaveDate: s.leaveDate, leaveKo: s.leaveKo, since: s.since, files: s.files }; }), totalFiles: g.totalFiles, totalStudents: g.totalStudents };
+  return { ok: true, students: g.students.map(function (s) { return { studentId: s.studentId, leaveKind: s.leaveKind, label: s.label, leaveDate: s.leaveDate, leaveKo: s.leaveKo, since: s.since, files: s.files }; }), totalFiles: g.totalFiles, totalStudents: g.totalStudents };
 }
 
 /**

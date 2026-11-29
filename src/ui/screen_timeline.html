@@ -1,0 +1,137 @@
+<style>
+  .tt-sec { margin: 12px 0 2px; font-weight: 700; }
+  .tt-sec:first-of-type { margin-top: 0; }
+  .tt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .tt-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .tt-pills .pill { white-space: nowrap; }
+  .tt-foot { margin-top: 16px; }
+  .tt-list { margin-top: 4px; }
+  .ld-row .pill { flex: 0 0 auto; white-space: nowrap; margin-right: 4px; }
+</style>
+<script>
+  /**
+   * 학생 타임라인(C53, F17 교사용). docs/design/stage6/screens.md 6절 t-timeline. 목록(학생 고르기) | 한 학생의 타임라인 — 공통 .ld 부품(840px 이상 두 칸, 그보다 좁으면 번갈아).
+   * 어느 기간이 보이는지·줄 내용은 서버(규칙 s6TimelineView_)가 보내는 대로만 그린다. 이 화면에는 쓰는 단추가 없다 — 줄을 누르면 각 기록 화면으로 간다(거기서 지금 담당만 쓴다).
+   * 전 담당은 "읽기 전용", 담임은 "보기만". 상담 신청 줄의 학생 메모·상담 내용은 서버가 보내지 않는다.
+   */
+  function renderScreen(root) {
+    var U = UI.util;
+    var state = { roster: null, sel: window.SCREEN_STUDENT || '', tl: null, chip: 'all', q: '', seq: 0 };
+    var head = el('div', { class: 'card ld-list' }), body = el('div', { class: 'ld-detail' });
+    var wrap = el('div', { class: 'ld' }, [head, body]);
+    var wideMq = window.matchMedia ? window.matchMedia('(min-width: 840px)') : { matches: false };
+    root.appendChild(wrap);
+    var mainEl = document.querySelector('main'); if (mainEl) mainEl.classList.add('wide');
+    function hint() { return el('div', { class: 'ld-empty muted', text: '왼쪽에서 학생을 고르면 여기에 타임라인이 나옵니다.' }); }
+    body.appendChild(hint());
+    function appHref(q) { return ((document.querySelector('a.back') || {}).href || '') + '?' + q; }
+    function fail(err) { UI.toast((err && err.message) || String(err), { kind: 'warn', ms: 5000 }); }
+
+    call('getTimelineRoster').then(function (d) {
+      state.roster = d;
+      Nav.bind(function (k) { if (String(k).indexOf('s:') === 0) openStudent(String(k).slice(2)); else toList(); });
+      drawHead();
+      if (state.sel) { wrap.classList.add('has-detail'); loadTimeline(); }
+    }).catch(function (err) { clear(head); clear(body); showError(head, err); });
+
+    function lineOf(s, extra) {
+      var meta = s.grade + '학년 ' + s.classNo + '반 ' + s.number + '번' + (s.last ? ' · 최근 기록 ' + U.formatDateKo(s.last, false) : s.last === '' ? ' · 기록 없음' : '');   // last가 아예 없으면(담임·전 담당에게는 서버가 주지 않는다) 말하지 않는다
+      if (extra) meta = extra;
+      var open = function () { if (!wideMq.matches) Nav.go('s:' + s.id); openStudent(s.id); };
+      return el('div', { class: 'ld-row' }, [
+        el('button', { type: 'button', class: 'ld-pick', 'aria-current': state.sel === s.id ? 'true' : 'false', onclick: open }, [el('span', { class: 'ld-name', text: s.grade + '. ' + s.name }), el('span', { class: 'muted', text: meta })]),
+        s.left ? UI.statusPill('mute', '학사를 나감') : null
+      ]);
+    }
+    function match(s) { return !state.q || (s.name + s.grade + '학년' + s.classNo + '반' + s.number + '번').indexOf(state.q) >= 0; }
+    function section(title, list, mk) {
+      var items = list.filter(match);
+      var box = el('div', {}, [el('div', { class: 'tt-sec', text: title + ' ' + items.length + '명' })]);
+      if (!items.length) box.appendChild(el('div', { class: 'muted', text: state.q ? '찾는 학생이 없습니다.' : '없습니다.' }));
+      items.forEach(function (s) { box.appendChild(mk(s)); });
+      return box;
+    }
+    function drawHead() {
+      clear(head);
+      var r = state.roster, total = r.now.length + r.former.length + r.all.length;
+      var q = el('input', { type: 'search', value: state.q, placeholder: '이름·반·번호', oninput: function () { state.q = q.value.trim(); drawList(); } });
+      head.appendChild(UI.field('학생 찾기', q));
+      head.appendChild(el('div', { class: 'tt-list' }));
+      drawList();
+      if (!total) { head.lastChild.appendChild(UI.emptyState('볼 수 있는 학생이 없습니다.')); }
+    }
+    function drawList() {
+      var r = state.roster, box = head.querySelector('.tt-list');
+      if (!box) return;
+      clear(box);
+      var nowOn = r.now.filter(function (s) { return !s.left; }), nowLeft = r.now.filter(function (s) { return s.left; });   // 학사를 나간 학생은 아래 따로 모은다
+      if (nowOn.length || (!r.former.length && !r.all.length && !nowLeft.length)) box.appendChild(section('지금 담당 학생', nowOn, function (s) { return lineOf(s); }));
+      if (r.former.length) box.appendChild(section('전에 담당한 학생', r.former, function (s) {
+        return lineOf(s, s.termName + '에 담당' + (s.nowTeacher ? ' · 지금 담당 ' + s.nowTeacher : '') + ' · 읽기 전용');   // 최근 기록 날짜는 없다(서버가 주지 않는다)
+      }));
+      if (nowLeft.length) box.appendChild(section('학사를 나간 학생', nowLeft, function (s) { return lineOf(s); }));
+      if (r.all.length) box.appendChild(section('학사생', r.all, function (s) { return lineOf(s); }));
+    }
+    function toList() { state.sel = ''; state.tl = null; clear(body); body.appendChild(hint()); wrap.classList.remove('has-detail'); if (state.roster) drawList(); window.scrollTo(0, 0); }
+    function openStudent(id) { state.sel = id; state.chip = 'all'; wrap.classList.add('has-detail'); if (state.roster) drawList(); loadTimeline(); window.scrollTo(0, 0); }
+
+    function loadTimeline() {
+      var my = ++state.seq;
+      clear(body); body.appendChild(el('div', { class: 'card muted', text: '불러오는 중…' }));
+      call('getStudentTimeline', state.sel).then(function (d) { if (my !== state.seq) return; state.tl = d; drawDetail(); })
+        .catch(function (err) { if (my !== state.seq) return; clear(body); showError(body, err); });
+    }
+
+    function hrefOf(d) {
+      return function (it) {
+        var id = encodeURIComponent(d.student.id);
+        if (it.kind === 'profile') return appHref('page=career&student=' + id);
+        if (it.kind === 'plan') return appHref('page=plan&student=' + id);
+        if (it.kind === 'note') return appHref('page=counsel&student=' + id);
+        if (it.kind === 'inquiry' || it.kind === 'upload') return appHref('page=inquirystudent&student=' + id);
+        if (it.kind === 'request' && (d.viewer.kind === 'assigned' || d.viewer.kind === 'admin')) return appHref('page=requests');
+        return '';
+      };
+    }
+
+    function drawDetail() {
+      var d = state.tl, v = d.viewer, s = d.student;
+      clear(body);
+      var pills = [], sm = d.summary;   // 전 담당에게는 요약이 오지 않는다(서버가 보이는 기간만으로 세고, 전 담당은 주지 않음)
+      if (sm && sm.out) pills.push(UI.statusPill(sm.out >= 2 ? 'out2' : 'out1'));
+      if (sm && sm.profileVersion) pills.push(UI.statusPill('mute', '진로 프로필 ' + sm.profileVersion + '번째'));
+      if (sm && sm.inquiry) pills.push(UI.statusPill('mute', '탐구 ' + sm.inquiry + '건'));
+      if (v.kind === 'former') pills.push(UI.statusPill('mute', '읽기 전용'));
+      if (v.kind === 'homeroom') pills.push(UI.statusPill('mute', '보기만'));
+      if (!d.active) pills.push(UI.statusPill('canceled', '학사를 나감'));
+      var kids = [el('h2', { text: s.grade + '. ' + s.name }),
+        el('div', { class: 'muted', text: s.grade + '학년 ' + s.classNo + '반 ' + s.number + '번' + (v.nowTeacher ? ' · 담당 ' + v.nowTeacher : '') }),
+        pills.length ? el('div', { class: 'tt-pills' }, pills) : null,
+        el('button', { type: 'button', class: 'btn secondary row-btn ld-narrow', text: '학생 바꾸기', onclick: function () { Nav.back(toList); } })];
+      body.appendChild(el('div', { class: 'card' }, kids));
+      var note = '';
+      if (v.kind === 'former') note = !d.active ? '학사를 나간 학생입니다. 담당했던 기간의 기록만 보이고, 새로 쓰거나 고칠 수 없습니다.' : (v.formerTerms[0] || '이전 기간') + '에 담당했던 학생입니다. 그 기간의 기록만 보이고, 새로 쓰거나 고칠 수 없습니다.' + (v.nowTeacher ? ' 지금 담당은 ' + v.nowTeacher + ' 선생님입니다.' : '');
+      else if (v.kind === 'homeroom') note = '담임 선생님은 이번 학기 기록을 볼 수 있습니다. 피드백·상담 신청 처리는 담당 선생님' + (v.nowTeacher ? '(' + v.nowTeacher + ')' : '') + '이 합니다.';
+      else if (!d.active) note = '학사를 나간 학생입니다. 새로 쓰거나 고칠 수 없습니다. 지난 기록은 계속 볼 수 있습니다.';
+      if (note) body.appendChild(el('div', { class: 'notice info', text: note }));
+      var chipBox = el('div', { class: 'tt-chips', role: 'group', 'aria-label': '보기' });
+      d.chips.forEach(function (c) {
+        chipBox.appendChild(el('button', { type: 'button', class: state.chip === c.key ? 'chip on' : 'chip', 'aria-pressed': state.chip === c.key ? 'true' : 'false', text: c.label,
+          onclick: function () { state.chip = c.key; drawDetail(); } }));
+      });
+      var card = el('div', { class: 'card' }, [chipBox]);
+      var chip = d.chips.filter(function (c) { return c.key === state.chip; })[0] || d.chips[0];
+      if (!d.groups.length) card.appendChild(UI.emptyState(d.empty.all));
+      d.groups.forEach(function (g) {
+        var items = g.items.filter(function (it) { return !chip.kinds.length || chip.kinds.indexOf(it.kind) >= 0; });
+        var who = g.now ? (g.teacherName ? '담당 ' + g.teacherName : '') : v.kind === 'former' ? '내가 담당' : (g.teacherName ? '그때 담당 ' + g.teacherName : '');
+        card.appendChild(el('div', { class: 'tl-term' }, [el('b', { text: g.termName }), UI.statusPill(g.now ? 'confirmed' : 'mute', g.now ? '이번 기간' : '지난 기간'), who ? el('span', { class: 'muted', text: who }) : null]));
+        if (items.length) card.appendChild(UI.timeline(items, { href: hrefOf(d) }));
+        else card.appendChild(el('div', {}, [el('p', { text: state.chip === 'all' ? (g.emptyText || d.empty.all) : d.empty.chip }), state.chip === 'all' && (g.emptyHelp || (g.emptyText === undefined && d.empty.allHelp)) ? el('div', { class: 'muted', text: g.emptyHelp || d.empty.allHelp }) : null]));
+      });
+      if (v.kind === 'former') card.appendChild(el('div', { class: 'muted tt-foot', text: (v.nowTermName ? v.nowTermName + ' 기간부터의' : '이번 기간') + ' 기록은 지금 담당 선생님이 봅니다.' }));
+      else if (v.firstTermName) card.appendChild(el('div', { class: 'muted tt-foot', text: '이 학생이 학사에 처음 들어온 ' + v.firstTermName + ' 기간부터의 기록입니다.' }));
+      body.appendChild(card);
+    }
+  }
+</script>

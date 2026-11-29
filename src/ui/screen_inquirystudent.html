@@ -1,0 +1,42 @@
+<style>
+  .iv-card { margin-bottom: 12px; word-break: keep-all; }
+  .iv-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .iv-tags .pill { white-space: nowrap; }
+  .iv-title { font-weight: 700; margin: 2px 0; }
+  .iv-meta { color: var(--muted-ink); font-size: var(--font-sm, .85rem); }
+</style>
+<script>
+  /**
+   * 학생 탐구 기록 보기(C53, F16 교사용 읽기 전용). 서버 getInquiryStudent(inquiry.view)가 보는 사람에 맞게 거른 칸만 보낸다(원본 파일 id는 관리자에게도 화면에 쓰지 않는다).
+   * 올리기·진행 적기·보이기는 학생 본인의 화면(?page=inquiry)에만 있다. 기록에 대한 피드백은 아직 없다. 이름 다름 꼬리표는 교사에게만 오는 칸(결정 93).
+   */
+  function renderScreen(root) {
+    var U = UI.util, body = el('div'), sid = window.SCREEN_STUDENT || '';
+    root.appendChild(body);
+    function appHref(q) { return ((document.querySelector('a.back') || {}).href || '') + '?' + q; }
+    if (!sid) { body.appendChild(el('div', { class: 'error', text: '학생을 고른 뒤 열어 주세요. 학생 타임라인에서 탐구 줄을 누르면 됩니다.' })); return; }
+    call('getInquiryStudent', sid).then(draw).catch(function (err) { clear(body); showError(body, err); });
+
+    function yes(v) { return /^(true|y|yes|1|예)$/i.test(String(v)); }
+    function draw(d) {
+      clear(body);
+      var s = d.student;
+      body.appendChild(el('div', { class: 'card' }, [el('h2', { text: s.grade + '. ' + s.name + ' · 탐구 기록' }),
+        el('div', { class: 'muted', text: '읽기 전용입니다. 올리기·진행·부모님께 보이기는 학생이 자기 화면에서 합니다.' }),
+        UI.rowLink({ href: appHref('page=timeline&student=' + encodeURIComponent(s.id)), text: '학생 타임라인 열기' })]));
+      if (!d.rows.length) { body.appendChild(el('div', { class: 'card' }, [UI.emptyState('올라온 탐구 기록이 없습니다.')])); return; }
+      d.rows.forEach(function (r) {
+        var tags = [UI.statusPill('mute', 'AI 제안' + (r.source ? ' · ' + r.source : '')), UI.statusPill(r.progress === '완료' ? 'confirmed' : r.progress === '진행 중' ? 'requested' : 'mute', r.progress)];
+        if (yes(r.liked)) tags.push(UI.statusPill('mute', '관심 표시'));
+        if (yes(r.show_to_parent)) tags.push(UI.statusPill('mute', '학부모에게 보임'));
+        if (yes(r.name_mismatch)) tags.push(UI.statusPill('mute', '이름 다름'));
+        var meta = [r.subject, (r.standardsList || []).length ? '성취기준 ' + r.standardsList.length + '개' : '', r.recordedKo].filter(Boolean).join(' · ');
+        body.appendChild(el('div', { class: 'card iv-card' }, [
+          el('div', { class: 'iv-tags' }, tags), el('div', { class: 'iv-title', text: r.title }),
+          r.question ? el('div', { text: r.question }) : null, meta ? el('div', { class: 'iv-meta', text: meta }) : null,
+          r.result_link ? UI.rowLink({ href: r.result_link, target: '_blank', text: '결과물 보기 (새 창)' }) : null,
+          r.memo ? el('div', { class: 'iv-meta', style: 'white-space:pre-wrap', text: r.memo }) : null]));
+      });
+    }
+  }
+</script>

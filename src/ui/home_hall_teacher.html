@@ -95,7 +95,8 @@
         el('h2', { text: '상담일지' }),
         el('div', { style: 'margin:8px 0' }, [cn.withoutNote ? UI.statusPill('todo', '이번 운영 기간 상담 기록 없는 학생 ' + cn.withoutNote + '명') : UI.statusPill('confirmed', cn.total ? '담당 학생 모두 기록 있음' : '담당 학생 없음')]),
         el('div', { class: 'muted', style: 'word-break:keep-all', text: '최근 30일 내가 쓴 상담 ' + cn.mine30 + '건 · 내용은 담당교사·담임·관리자 선생님만 봅니다.' }),
-        UI.rowLink({ href: d.appUrl + '?page=counsel', text: '상담일지 열기' })
+        UI.rowLink({ href: d.appUrl + '?page=counsel', text: '상담일지 열기' }),
+        UI.rowLink({ href: d.appUrl + '?page=timeline', text: '학생 타임라인' })   // 학생 한 명의 기록을 기간별로(C53)
       ]));
     }
     if (d.counselreq && !d.counselreq.error) {   // 상담 신청(C49-A): 날짜를 아직 안 정한 신청이 있을 때만 '할 일' 카드(메모·이름 없음, 숫자만)

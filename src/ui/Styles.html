@@ -386,6 +386,24 @@
     .ld-empty { display: block; }
   }
 
+  /* ───────── 학생 타임라인(C53): UI.timeline + 기간 구분 줄 ───────── */
+  .tl { list-style: none; margin: 0; padding: 0; }
+  .tl-row { border-bottom: 1px solid var(--line); }
+  .tl-row:last-child { border-bottom: 0; }
+  .tl-link { display: flex; gap: 12px; align-items: flex-start; min-height: var(--tap); padding: 10px 4px; color: var(--text); text-decoration: none; word-break: keep-all; }
+  a.tl-link:hover { background: var(--accent-weak); }
+  .tl-date { flex: 0 0 4.2em; font-size: var(--font-sm); color: var(--muted-ink); font-variant-numeric: tabular-nums; padding-top: 2px; }
+  .tl-body { flex: 1 1 auto; min-width: 0; }
+  .tl-chev { flex: 0 0 auto; align-self: center; color: var(--muted-ink); font-size: 1.4rem; line-height: 1; }
+  .tl-head { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 2px; }
+  .tl-head .pill { white-space: nowrap; }
+  .tl-title { font-weight: 700; }
+  .tl-detail { font-size: var(--font-sm); margin-top: 2px; }
+  .tl-term { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; margin: 20px 0 4px; padding-bottom: 6px; border-bottom: 3px solid var(--line); }
+  .tl-term:first-child { margin-top: 0; }
+  .tl-term b { font-size: 1.05rem; }
+  .tl-term .muted { flex: 1 0 100%; font-size: var(--font-sm); }
+
   /* ───────── D16: 기준 시각 · 포털 OUT 한 줄 · 요청 경과 ───────── */
   .stamp-time { font-variant-numeric: tabular-nums; }
   .stamp { display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin: 0 0 6px; color: var(--muted-ink); font-size: var(--font-sm); }

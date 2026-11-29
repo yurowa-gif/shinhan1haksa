@@ -30,7 +30,7 @@
       }
       var rows = d.students.map(function (s) {
         var cb = el('input', { type: 'checkbox', id: 'ic-' + s.studentId, onchange: function () { state.picked[s.studentId] = cb.checked; drawBar(); } }); cb.checked = !!state.picked[s.studentId];
-        return el('label', { class: 'ic-row', for: 'ic-' + s.studentId }, [cb, el('span', {}, [el('b', { text: s.label }), el('div', { class: 'muted', text: UI.util.formatDateKo(s.leaveDate, true) + ' 퇴실 · 1년 지남 · 원본 파일 ' + s.files + '개' })])]);
+        return el('label', { class: 'ic-row', for: 'ic-' + s.studentId }, [cb, el('span', {}, [el('b', { text: s.label }), el('div', { class: 'muted', text: UI.util.formatDateKo(s.leaveDate, true) + ' ' + (s.leaveKind || '퇴실') + ' · 1년 지남 · 원본 파일 ' + s.files + '개' })])]);
       });
       body.appendChild(el('div', { class: 'card' }, [el('h2', { text: '정리 대상 ' + d.totalStudents + '명 · 원본 파일 ' + d.totalFiles + '개' }), el('div', {}, rows),
         el('div', { class: 'muted', style: 'margin-top:8px', text: '정리하면 Drive의 원본 파일이 휴지통으로 옮겨지고, 휴지통에서 30일 뒤 완전히 지워집니다. 탐구 기록 요약은 "취소" 상태로 남습니다.' })]));
@@ -44,7 +44,7 @@
     function askDelete(sel, n) {
       UI.confirmSheet({ title: '원본 파일 정리', lead: '학생 ' + sel.length + '명 · 원본 파일 ' + n + '개',
         lines: ['Drive 휴지통으로 옮깁니다. 휴지통에서 30일 뒤 완전히 지워집니다. 더 빨리 지우려면 Drive 휴지통을 비워 주세요.', '탐구 기록 요약은 "취소" 상태로 남습니다.', '누가 언제 옮겼는지 기록에 남습니다.'],
-        message: '옮길까요?', confirmText: '휴지통으로 옮기기', danger: true, onconfirm: function () { doDelete(sel.map(function (s) { return s.studentId; })); } });
+        message: '옮길까요?', confirmText: '옮기기', danger: true, onconfirm: function () { doDelete(sel.map(function (s) { return s.studentId; })); } });
     }
     function doDelete(ids) {
       state.busy = true; drawBar();

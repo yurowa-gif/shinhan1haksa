@@ -146,6 +146,7 @@ function permissions_() {
     'curriculum.edit': { roles: ['admin'] },
     // 학생 타임라인(F17, 교사용): 프로필·계획·탐구·상담·OUT·출결 요약
     'timeline.view': { roles: ['admin', 'hall_teacher', 'homeroom'], scope: 'student', noDuty: true, pastAssigned: true },
+    'timeline.list': { roles: ['admin', 'hall_teacher', 'homeroom'] },   // 학생 고르기·화면 열기(역할만, 학생별 범위는 getTimelineRoster가 계산하고 한 명은 timeline.view가 다시 판정)
     // 입퇴실·급식(F6·F7): list는 화면 열기·행 id 함수 첫 줄(역할만), 저장은 근무일 제외
     // 보기: 1학사 교사(학사 교사·출결 담당)는 학사생 전체, 담임은 자기 반(결정 45). 저장은 담당·관리자
     'status.list': { roles: ['admin', 'attendance', 'hall_teacher', 'homeroom'] },

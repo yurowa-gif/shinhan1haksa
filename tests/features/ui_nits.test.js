@@ -198,3 +198,19 @@ test('상담일지 참고 프로필 요약: 고른 버전의 진로 희망·목�
   assert.ok(/profLine\('진로 희망'/.test(c) && /profLine\('목표 진학'/.test(c) && /target: '_blank', text: '진로 프로필 열기 \(새 창\)'/.test(c) && /a\.target = opts\.target; a\.rel = 'noopener'/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'ui', 'Components.html'), 'utf8')) && /page=career&student=/.test(c), '두 줄 + 링크');
   assert.ok(/sel\.addEventListener\('change', function \(\) \{ profVer = sel\.value; loadSum\(sum\); \}\)/.test(c) && /if \(v !== profVer\) return;/.test(c), '버전을 바꾸면 다시 그리고, 늦게 온 응답은 버린다');
 });
+
+test('C53 학생 타임라인 화면(정적): UI.timeline 부품, 전 담당 읽기 전용·담임 보기만 안내, 학생 고르기 구역, 줄 링크는 볼 수 있는 곳만, 들어가는 길(홈·담임 줄 끝 단추·요청·상담일지·진로)', () => {
+  const ui = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'ui', f), 'utf8');
+  const s = ui('screen_timeline.html'), c = ui('Components.html');
+  assert.ok(/UI\.timeline = function/.test(c) && /UI\.timeline\(items, \{ href: hrefOf\(d\) \}\)/.test(s), '공통 부품');
+  assert.ok(/읽기 전용/.test(s) && /보기만/.test(s) && /담임 선생님은 이번 학기 기록을 볼 수 있습니다\. 피드백·상담 신청 처리는 담당 선생님/.test(s) && /학사를 나간 학생입니다/.test(s), '전 담당·담임·학사를 나간 학생 안내');
+  assert.ok(/지금 담당 학생/.test(s) && /전에 담당한 학생/.test(s) && /학생 찾기/.test(s) && /에 담당' \+/.test(s), '학생 고르기 구역');
+  assert.ok(/it\.kind === 'request' && \(d\.viewer\.kind === 'assigned' \|\| d\.viewer\.kind === 'admin'\)/.test(s), '상담 신청 줄 링크는 담당·관리자만');
+  assert.ok(/내가 담당/.test(s) && /그때 담당/.test(s) && /이번 기간/.test(s) && /지난 기간/.test(s), '기간 구분 줄');
+  assert.ok(!/btn[^']*'[^']*남기기|saveCounselNote|addCareerFeedback/.test(s), '쓰는 단추 없음');
+  assert.ok(/page=timeline'/.test(ui('home_hall_teacher.html')) && /page=timeline&student=/.test(ui('home_homeroom.html')) && /text: '타임라인'/.test(ui('home_homeroom.html')) && /page=timeline'/.test(ui('home_admin.html')), '홈 들어가는 길');
+  assert.ok(/tl-chev/.test(c) && /UI\.statusPill\('mute', '읽기 전용'\)/.test(s) && /UI\.statusPill\('mute', '보기만'\)/.test(s) && /nowLeft/.test(s) && /var pills = \[\], sm = d\.summary/.test(s), '누를 수 있는 줄 ›, 읽기 전용·보기만 회색, 나간 학생 따로, 전 담당 요약 없음');
+  assert.ok(/if \(want\) openStudent\(want, true\)/.test(ui('screen_counsel.html')), '상담일지: ?student=는 목록에 없어도 열어 서버가 판정');
+  assert.ok(/page=inquirystudent&student=/.test(s) && /getInquiryStudent/.test(ui('screen_inquirystudent.html')) && /읽기 전용입니다/.test(ui('screen_inquirystudent.html')) && !/saveInquiryProgress|setInquiryShare|uploadInquiryFile/.test(ui('screen_inquirystudent.html')), '탐구 줄 → 교사용 읽기 전용 화면(쓰는 호출 없음)');
+  assert.ok(/학생 타임라인 열기/.test(ui('screen_requests.html')) && /학생 타임라인 열기/.test(ui('screen_counsel.html')) && /학생 타임라인 열기/.test(ui('screen_career.html')), '다른 화면의 [학생 타임라인 열기]');
+});

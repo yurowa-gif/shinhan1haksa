@@ -31,7 +31,7 @@ test('새 탭 4+1개와 열 추가가 결정 101·s6-0-design.md 그대로(기�
 const NEW_KEYS = ['career.view', 'career.submit', 'career.publish', 'career.list', 'plan.view', 'plan.edit', 'plan.confirm', 'plan.publish',
   'inquiry.view', 'inquiry.upload', 'inquiry.progress', 'inquiry.publish', 'inquiry.cleanup', 'feedback.view', 'feedback.write', 'feedback.cancel',
   'counsel.request.create', 'counsel.request.cancel', 'counsel.request.view', 'counsel.request.list', 'counsel.request.decide',
-  'counsel.note.view', 'counsel.agreement.publish', 'timeline.view'];
+  'counsel.note.view', 'counsel.agreement.publish', 'timeline.view', 'timeline.list'];
 
 test('권한 키: 역할 표가 stage6-rules-draft 2절 그대로 — 출결 담당·근무표 담당은 어느 키에도 없고, 학부모는 보기 키 넷뿐(피드백·상담 신청은 못 봄)', () => {
   const p = plain(ctx.permissions_());
@@ -43,7 +43,7 @@ test('권한 키: 역할 표가 stage6-rules-draft 2절 그대로 — 출결 담
     'feedback.view': ['admin', 'hall_teacher', 'homeroom', 'student'], 'feedback.write': ['hall_teacher'], 'feedback.cancel': ['hall_teacher'],
     'counsel.request.create': ['student'], 'counsel.request.cancel': ['student'], 'counsel.request.view': ['admin', 'hall_teacher', 'homeroom', 'student'],
     'counsel.request.list': ['admin', 'hall_teacher'], 'counsel.request.decide': ['hall_teacher'],
-    'counsel.note.view': ['parent', 'student'], 'counsel.agreement.publish': ['student'], 'timeline.view': ['admin', 'hall_teacher', 'homeroom']
+    'counsel.note.view': ['parent', 'student'], 'counsel.agreement.publish': ['student'], 'timeline.view': ['admin', 'hall_teacher', 'homeroom'], 'timeline.list': ['admin', 'hall_teacher', 'homeroom']
   };
   assert.deepStrictEqual(NEW_KEYS.slice().sort(), Object.keys(want).sort());
   NEW_KEYS.forEach((k) => assert.deepStrictEqual(roles(k), want[k], k));

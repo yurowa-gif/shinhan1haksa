@@ -278,3 +278,13 @@ test('원본 정리: 파일을 열 수 없으면(getFileById 오류 — 문구�
   assert.deepStrictEqual([gone.deleted, gone.failed], [1, 0], '영어 오류여도 이미 없음 = 지운 것');
   assert.ok(x.rows().every((q) => q.status === '취소' && q.file_id === ''));
 });
+
+test('원본 정리 목록: 일괄 퇴실(졸업)은 leaveKind 졸업, 그 밖의 퇴실은 퇴실로 나온다', () => {
+  for (const [memo, want] of [['', '퇴실'], ['[일괄] 가짜 졸업', '졸업']]) {
+    const x = makeEnv('2028-03-10T20:00:00');
+    upload(x, FILE, true);
+    x.env.asOwner((c) => c.appendRecord_('status_changes', { student_id: x.me.id, item: '학사', value: '퇴실', effective_date: '2027-03-09', effective_date_auto: '2027-03-09', requested_at: '2027-03-09T09:00:00',
+      reason: '', doc_submitted: '', linked_change_id: '', source: 'F6', status: '유효', memo: memo, cancel_reason: '' }, ADMIN));
+    assert.strictEqual(call(x, ADMIN, 'getInquiryCleanup').students[0].leaveKind, want, memo);
+  }
+});
