@@ -89,7 +89,7 @@ function getStudentTimeline(studentId) {
     requests: mine(tlfRead_('counsel_requests', 'counsel')), notes: mine(tlfRead_('counsel_notes', 'counsel')), violations: violations,
     attendance: tlfAttendance_(user, student, enrolledTerms, enr, nowId, today, visibleIds)
   };
-  var view = s6TimelineView_(sources, sid, { terms: terms, enrollments: enr, base: base, email: user.email, names: names });
+  var view = s6TimelineView_(sources, sid, { terms: terms, enrollments: enr, base: base, email: user.email, names: names, today: today });   // today = 학교 시간 오늘: 시작하지 않은 기간은 규칙이 뺀다(R31)
   var nowGroup = view.groups.filter(function (g) { return g.now; })[0];
   var kind = nowGroup ? (nowGroup.role === 'assigned' ? 'assigned' : nowGroup.role === 'admin' ? 'admin' : 'homeroom') : 'former';
   var nowEnr = enr.filter(function (e) { return e.term_id === nowId && e.student_id === sid; })[0];

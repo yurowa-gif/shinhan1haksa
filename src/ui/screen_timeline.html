@@ -127,7 +127,7 @@
         var who = g.now ? (g.teacherName ? '담당 ' + g.teacherName : '') : v.kind === 'former' ? '내가 담당' : (g.teacherName ? '그때 담당 ' + g.teacherName : '');
         card.appendChild(el('div', { class: 'tl-term' }, [el('b', { text: g.termName }), UI.statusPill(g.now ? 'confirmed' : 'mute', g.now ? '이번 기간' : '지난 기간'), who ? el('span', { class: 'muted', text: who }) : null]));
         if (items.length) card.appendChild(UI.timeline(items, { href: hrefOf(d) }));
-        else card.appendChild(el('div', {}, [el('p', { text: state.chip === 'all' ? d.empty.all : d.empty.chip }), state.chip === 'all' ? el('div', { class: 'muted', text: d.empty.allHelp }) : null]));
+        else card.appendChild(el('div', {}, [el('p', { text: state.chip === 'all' ? (g.emptyText || d.empty.all) : d.empty.chip }), state.chip === 'all' && (g.emptyHelp || (g.emptyText === undefined && d.empty.allHelp)) ? el('div', { class: 'muted', text: g.emptyHelp || d.empty.allHelp }) : null]));
       });
       if (v.kind === 'former') card.appendChild(el('div', { class: 'muted tt-foot', text: (v.nowTermName ? v.nowTermName + ' 기간부터의' : '이번 기간') + ' 기록은 지금 담당 선생님이 봅니다.' }));
       else if (v.firstTermName) card.appendChild(el('div', { class: 'muted tt-foot', text: '이 학생이 학사에 처음 들어온 ' + v.firstTermName + ' 기간부터의 기록입니다.' }));

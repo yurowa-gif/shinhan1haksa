@@ -159,3 +159,14 @@ test('누출 없음(전 담당·담임): 이번 기간에만 있는 OUT 수·프
   assert.ok(call(x, HOMEROOM, 'getTimelineRoster').all.every((s) => !('last' in s)), '담임 줄에도 last 없음(전 기간 날짜)');
   assert.ok(call(x, ADMIN, 'getTimelineRoster').all.some((s) => 'last' in s), '관리자 줄에는 last');
 });
+
+test('시작하지 않은 다음 기간은 묶음에 없다(ctx.today), 지난 기간의 빈 문구는 규칙이 준 emptyText', () => {
+  const x = makeEnv();
+  x.env.asOwner((c) => {
+    const next = c.appendRecord_('terms', { name: '2027 여름방학(시험)', type: '방학', start_date: '2027-07-20', end_date: '2027-08-20', career_due: '', memo: '가짜' }, ADMIN);
+    c.appendRecord_('enrollments', { term_id: next.id, student_id: x.me.id, teacher_email: x.teacher }, ADMIN);
+  });
+  const r = call(x, x.teacher, 'getStudentTimeline', x.me.id);
+  assert.ok(!names(r).includes('2027 여름방학(시험)'), '아직 시작하지 않은 기간은 묶음에 없다 ' + names(r));
+  assert.ok(r.groups.every((g) => typeof g.emptyText === 'string'), '묶음마다 emptyText');
+});
