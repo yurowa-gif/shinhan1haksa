@@ -236,3 +236,26 @@ test('s6RoleForRow_(결정 97·104): 기록의 기간 담당 또는 지금 담�
   assert.deepStrictEqual(T('p@example.com', 'T1', 'T2', { role: 'parent', isChild: true }), { role: 'parent', isSelf: false, isChild: true });
   assert.strictEqual(plain(ctx.s6RoleForRow_(null, 'old@example.com', 's1', 'T1', null)).role, 'none', '빈 입력');
 });
+
+test('s6TimelineView_ 앞날 기간(R31): ctx.today보다 늦게 시작하는 기간은 묶음에서 뺀다(명단만 미리 올린 기간) · 그 기간의 줄(날짜 오입력)은 이번 기간 묶음으로 · 빈 문구는 이번/지난 기간이 다르다', () => {
+  const terms = [{ id: 'T1', name: '2026 2학기', start_date: '2026-08-20', end_date: '2027-02-10' },
+    { id: 'T2', name: '2027 1학기', start_date: '2027-03-02', end_date: '2027-07-20' },
+    { id: 'T3', name: '2027 여름방학', start_date: '2027-07-21', end_date: '2027-08-19' }];
+  const enrollments = [{ term_id: 'T1', student_id: 's1', teacher_email: 'old@example.com' }, { term_id: 'T2', student_id: 's1', teacher_email: 'new@example.com' },
+    { term_id: 'T3', student_id: 's1', teacher_email: 'next@example.com' }];
+  const view = (src, today, email) => plain(ctx.s6TimelineView_(src, 's1', { terms, enrollments, email: email || 'new@example.com', today,
+    base: { role: 'none', hallTeacher: true, nowTermId: 'T2' } }));
+  const g = view({}, '2027-03-20').groups;
+  assert.deepStrictEqual(g.map((x) => [x.termId, x.now]), [['T2', true], ['T1', false]], '앞날 기간(여름방학)은 없고 이번 기간이 맨 위');
+  assert.deepStrictEqual(g.map((x) => [x.emptyText, x.emptyHelp]), [
+    ['아직 기록이 없습니다.', '진로 프로필을 내거나 상담·탐구 기록이 생기면 여기에 날짜순으로 나옵니다.'],
+    ['이 기간에는 기록이 없습니다.', '']], '지난 기간의 빈 문구');
+  assert.strictEqual(view({}, '2027-03-20').empty.past, '이 기간에는 기록이 없습니다.');
+  assert.deepStrictEqual(view({}, '2027-07-21').groups.map((x) => x.termId), ['T3', 'T2', 'T1'], '시작일이 되면 나온다(그날 포함)');
+  // 앞날 기간에 줄(날짜 오입력) → 이번 기간 묶음에 넣는다(숨기지 않음)
+  const src = { profiles: [{ id: 'p9', term_id: 'T3', student_id: 's1', version: 1, submitted_at: '2027-03-15T10:00:00', status: '유효' }] };
+  const w = view(src, '2027-03-20').groups;
+  assert.deepStrictEqual(w.map((x) => x.termId + ':' + x.items.map((i) => i.ref.id).join(',')), ['T2:p9', 'T1:'], '앞날 기간의 줄은 이번 기간 묶음으로');
+  assert.deepStrictEqual(view({}, '2027-03-20', 'next@example.com').groups, [], '앞날 기간만 담당인 교사에게는 아무것도 없다');
+  assert.deepStrictEqual(view({}, '').groups.map((x) => x.termId), ['T3', 'T2', 'T1'], 'today를 주지 않으면 예전처럼 모두(부르는 쪽이 넘긴다)');
+});

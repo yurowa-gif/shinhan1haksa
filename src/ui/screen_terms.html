@@ -53,7 +53,8 @@
           el('span', {}, [
             el('b', { text: t.name }), ' ',
             el('span', { class: 'muted', text: t.type }),
-            el('div', { class: 'muted', text: t.start_date + ' ~ ' + t.end_date })
+            el('div', { class: 'muted', text: t.start_date + ' ~ ' + t.end_date }),
+            t.career_due ? el('div', { class: 'muted', text: '진로 프로필 마감 ' + UI.util.formatDateKo(t.career_due, true) }) : null
           ]),
           t.isCurrent ? el('span', { class: 'term-tag', text: '현재' }) : null
         ]));
@@ -73,13 +74,16 @@
       var start = el('input', { type: 'date' });
       var end = el('input', { type: 'date' });
       var memo = el('input', { type: 'text', placeholder: '메모(선택)' });
-      if (t) { name.value = t.name; type.value = t.type; start.value = t.start_date; end.value = t.end_date; memo.value = t.memo; }
+      var due = el('input', { type: 'date' });
+      if (t) { name.value = t.name; type.value = t.type; start.value = t.start_date; end.value = t.end_date; memo.value = t.memo; due.value = t.career_due || ''; }
 
       formBox.appendChild(localField('기간 이름', name, 'name'));
       formBox.appendChild(localField('유형', type, 'type'));
       formBox.appendChild(localField('시작일', start, 'start_date'));
       formBox.appendChild(localField('종료일', end, 'end_date'));
       formBox.appendChild(localField('메모', memo, 'memo'));
+      formBox.appendChild(localField('진로 프로필 제출 마감일 (선택)', due, 'career_due'));
+      formBox.appendChild(el('div', { class: 'muted', style: 'word-break:keep-all;margin:-4px 0 12px', text: '비워 두면 마감이 없습니다. 이 기간 안의 날짜여야 하고, 마감 뒤 학사 교사 홈에 미제출 학생이 나옵니다. 마감이 지나도 학생은 낼 수 있습니다.' }));
       var msg = el('div');
       formBox.appendChild(msg);
 
@@ -97,7 +101,7 @@
         Array.prototype.forEach.call(formBox.querySelectorAll('.fix'), function (n) { n.textContent = ''; });
         call('saveTerm', {
           id: t ? t.id : '', token: t ? t.token : '', name: name.value, type: type.value,
-          start_date: start.value, end_date: end.value, memo: memo.value
+          start_date: start.value, end_date: end.value, memo: memo.value, career_due: due.value
         }).then(function (r) {
           save.disabled = false;
           if (r.stale) { UI.toast(r.error, { kind: 'warn', ms: 6000 }); state.editing = null; load(); return; }   // 다른 관리자가 먼저 바꿨다: 새로 불러온다
