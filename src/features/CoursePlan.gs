@@ -202,7 +202,7 @@ function setCoursePlanPublish(planId, show) {
     var d = cpLoad_();
     var row = d.plans.filter(function (p) { return p.id === String(planId); })[0];
     if (!row || row.student_id !== sid || ruleStr_(row.status) === '취소') return cpFail_('과목 줄을 찾을 수 없습니다. 화면을 새로 불러와 주세요.');
-    var w = s6CanWrite_({ role: 'student', isSelf: true }, 'plan.edit', { active: carActive_(d, sid, today_()) });
+    var w = s6CanWrite_({ role: 'student', isSelf: true }, 'plan.publish', { active: carActive_(d, sid, today_()) });   // 결정 105: 퇴실한 학생은 공개 켜고 끄기도 막는다
     if (!w.ok) return cpFail_(w.reason);
     var next = show === true || show === 'TRUE' ? 'TRUE' : 'FALSE', was = s6True_(row.show_to_parent);
     if (was !== (next === 'TRUE')) updateRecord_('course_plans', row.id, { show_to_parent: next }, user.email);
