@@ -88,10 +88,15 @@ test('T12 누출 감시: 보는 사람의 응답 JSON 전체에 못 보는 칸�
     for (const m of forbidden(v.role)) if (t.includes(m)) leaks.push(v.k + ' → ' + m);
     if (v.role === 'parent' || v.role === 'student') {
       if (t.includes(T)) leaks.push(v.k + ' → 교사 이메일');
-      if (t.includes('"type":"' + NOTE_TYPE + '"') || t.includes('"target":"' + NOTE_TARGET + '"') || /"(type|target)":/.test(t.replace(/"target_kind"/g, ''))) leaks.push(v.k + ' → 상담 유형·대상 칸');
+      // 칸 이름은 textOf(값만)에 나오지 않으므로 그 응답의 JSON으로 본다. 상담 기록 응답에 유형·대상 칸이 없어야 한다
+      const notesJson = JSON.stringify([w.call(v.email, 'getMyCounselNotes', sid).notes, v.role === 'parent' ? w.call(v.email, 'getPortalStudent', sid).counsel : []]);
+      if (/"(type|target)":/.test(notesJson) || notesJson.includes(NOTE_TYPE)) leaks.push(v.k + ' → 상담 유형·대상 칸');
     }
-    if (v.role === 'parent' && /"versions?":/.test(t)) leaks.push(v.k + ' → 버전 번호');
-    if (v.role === 'parent' && /"feedback":/.test(t)) leaks.push(v.k + ' → 피드백 칸');
+    if (v.role === 'parent') {
+      const careerJson = JSON.stringify(w.call(v.email, 'getCareerStudent', sid));
+      if (/"versions?":/.test(careerJson)) leaks.push(v.k + ' → 버전 번호');
+      if (/"feedback":/.test(careerJson)) leaks.push(v.k + ' → 피드백 칸');
+    }
   }
   // 표(S6_TABLE)가 틀려도 잡히게 결정 그대로 박아 둔 것: 담임에게 신청 메모 없음(결정 96), 학생에게 상담 내용 없음(결정 94)
   const hrReq = w.call(HR, 'getCounselRequestsOfStudent', sid).requests.find((x) => x.id === w.request.id);
