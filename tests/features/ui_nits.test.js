@@ -189,3 +189,10 @@ test('C52 탐구 기록 화면(정적): 학생 목록(AI 제안 꼬리표·진�
   assert.ok(/if \(iq\.length\)/.test(ui('Portal.html')) && /탐구 주제는 AI가 제안한 것으로, 자녀가 골라 진행하고 있습니다\./.test(ui('Portal.html')), '학부모 카드는 있을 때만');
   assert.ok(/page=inquiry'/.test(ui('home_student.html')) && /page=inquirycleanup/.test(ui('home_admin.html')), '홈 링크');
 });
+
+test('상담일지 참고 프로필 요약: 고른 버전의 진로 희망·목표 진학 두 줄 + [진로 프로필 열기], 기존 getCareerStudent를 쓴다(새 서버 함수 없음), 버전을 바꾸면 다시 그린다', () => {
+  const c = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'ui', 'screen_counsel.html'), 'utf8');
+  assert.ok(/call\('getCareerStudent', data\.student\.id, Number\(v\)\)/.test(c), '기존 서버 함수');
+  assert.ok(/profLine\('진로 희망'/.test(c) && /profLine\('목표 진학'/.test(c) && /target: '_blank', text: '진로 프로필 열기 \(새 창\)'/.test(c) && /a\.target = opts\.target; a\.rel = 'noopener'/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'ui', 'Components.html'), 'utf8')) && /page=career&student=/.test(c), '두 줄 + 링크');
+  assert.ok(/sel\.addEventListener\('change', function \(\) \{ profVer = sel\.value; loadSum\(sum\); \}\)/.test(c) && /if \(v !== profVer\) return;/.test(c), '버전을 바꾸면 다시 그리고, 늦게 온 응답은 버린다');
+});
