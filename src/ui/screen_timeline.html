@@ -105,7 +105,7 @@
       if (v.kind === 'homeroom') pills.push(UI.statusPill('mute', '보기만'));
       if (!d.active) pills.push(UI.statusPill('canceled', '학사를 나감'));
       var kids = [el('h2', { text: s.grade + '. ' + s.name }),
-        el('div', { class: 'muted', text: s.grade + '학년 ' + s.classNo + '반 ' + s.number + '번' + (v.nowTeacher ? ' · 담당 ' + v.nowTeacher : '') }),
+        el('div', { class: 'muted', text: s.grade + '학년 ' + s.classNo + '반 ' + s.number + '번' + (v.nowTeacher ? ' · ' + (v.kind === 'former' ? '지금 담당 ' : '담당 ') + v.nowTeacher : '') }),
         pills.length ? el('div', { class: 'tt-pills' }, pills) : null,
         el('button', { type: 'button', class: 'btn secondary row-btn ld-narrow', text: '학생 바꾸기', onclick: function () { Nav.back(toList); } })];
       body.appendChild(el('div', { class: 'card' }, kids));

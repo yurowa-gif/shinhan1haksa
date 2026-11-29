@@ -64,7 +64,7 @@
         // 학생 표기는 앱 표기('1. 이름' + 둘째 줄: 반·번호 · 상담 N건 · 최근 날짜). 건수는 서버가 그 교사가 볼 수 있는 범위 안에서 센 값
         var pick = el('button', { type: 'button', class: 'ld-pick', 'aria-current': picked === s.id ? 'true' : null, onclick: function () { openFrom(s); } }, [
           el('span', { class: 'ld-name', text: UI.util.studentLabel(s) + (s.mine || !anyMine ? '' : ' (담당 아님)') }),
-          el('span', { class: 'muted', text: s.grade + '-' + s.classNo + ' ' + s.number + '번 · 상담 ' + s.count + '건' + (s.lastDate ? ' · 최근 ' + UI.util.formatDateKo(s.lastDate) : '') })]);
+          el('span', { class: 'muted', text: s.grade + '-' + s.classNo + ' ' + s.number + '번 · ' + (s.former ? '담당했던 기간 상담 ' : '상담 ') + s.count + '건' + (s.lastDate ? ' · 최근 ' + UI.util.formatDateKo(s.lastDate) : '') })]);
         box.appendChild(el('div', { class: 'cn-row ld-row' + (picked === s.id ? ' on' : '') }, [
           pick,
           el('button', { type: 'button', class: 'btn secondary row-btn row-open', text: '상담 보기', onclick: function () { openFrom(s); } })
@@ -105,7 +105,7 @@
       body.appendChild(el('div', { class: 'notice info', text: '상담 내용은 이 학생의 담당교사·담임(자기 반)·관리자 선생님만 봅니다. 다른 학사 교사·출결 담당에게는 이 목록이 없습니다.' }));
       var live = data.notes.filter(function (n) { return n.status === '유효'; }).length;
       var card = el('div', { class: 'card' }, [el('h2', { text: '상담 ' + live + '건' })]);
-      if (!data.notes.length) card.appendChild(UI.emptyState('아직 상담 기록이 없습니다.'));
+      if (!data.notes.length) card.appendChild(UI.emptyState(data.former ? '담당했던 기간에는 상담 기록이 없습니다.' : '아직 상담 기록이 없습니다.'));
       data.notes.forEach(function (n) { card.appendChild(noteRow(n, status)); });
       body.appendChild(card);
     }

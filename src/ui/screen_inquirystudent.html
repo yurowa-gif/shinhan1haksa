@@ -24,7 +24,7 @@
       body.appendChild(el('div', { class: 'card' }, [el('h2', { text: s.grade + '. ' + s.name + ' · 탐구 기록' }),
         el('div', { class: 'muted', text: '읽기 전용입니다. 올리기·진행·부모님께 보이기는 학생이 자기 화면에서 합니다.' }),
         UI.rowLink({ href: appHref('page=timeline&student=' + encodeURIComponent(s.id)), text: '학생 타임라인 열기' })]));
-      if (!d.rows.length) { body.appendChild(el('div', { class: 'card' }, [UI.emptyState('올라온 탐구 기록이 없습니다.')])); return; }
+      if (!d.rows.length) { body.appendChild(el('div', { class: 'card' }, [UI.emptyState(d.former ? '담당했던 기간에는 올라온 탐구 기록이 없습니다.' : '올라온 탐구 기록이 없습니다.')])); return; }
       d.rows.forEach(function (r) {
         var tags = [UI.statusPill('mute', 'AI 제안' + (r.source ? ' · ' + r.source : '')), UI.statusPill(r.progress === '완료' ? 'confirmed' : r.progress === '진행 중' ? 'requested' : 'mute', r.progress)];
         if (yes(r.liked)) tags.push(UI.statusPill('mute', '관심 표시'));

@@ -65,3 +65,14 @@ test('관리자이면서 학사 교사인 owner가 담당이면 \'담당\' — �
   assert.strictEqual(r.notes.find((n) => n.date === NEW).canEdit, false, '남이 쓴 상담은 고치지 못한다(쓴 사람만)');
   assert.strictEqual(call(x, owner, 'getCounselRoster').students.find((s) => s.id === x.me.id).count, 2);
 });
+
+test('전 담당 표시: getCounselNotes·getCounselRoster·getInquiryStudent가 former를 알려 빈 문구를 "담당했던 기간에는 …"으로 쓸 수 있게 한다 — 지금 담당·관리자는 false', () => {
+  const x = makeEnv();
+  assert.strictEqual(call(x, T2, 'getCounselNotes', x.me.id).former, true);
+  assert.strictEqual(call(x, x.teacher, 'getCounselNotes', x.me.id).former, false);
+  assert.strictEqual(call(x, ADMIN, 'getCounselNotes', x.me.id).former, false);
+  assert.strictEqual(call(x, T2, 'getCounselRoster').students.find((s) => s.id === x.me.id).former, true);
+  assert.strictEqual(call(x, x.teacher, 'getCounselRoster').students.find((s) => s.id === x.me.id).former, false);
+  assert.strictEqual(call(x, T2, 'getInquiryStudent', x.me.id).former, true);
+  assert.strictEqual(call(x, x.teacher, 'getInquiryStudent', x.me.id).former, false);
+});

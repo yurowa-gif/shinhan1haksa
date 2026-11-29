@@ -228,7 +228,7 @@ test('C42 getCounselRoster: 볼 수 있는 학생만(담당교사 자기 학생�
   const t1 = call(x, T1, 'getCounselRoster'), t2 = call(x, T2, 'getCounselRoster'), t3 = call(x, 'fake.t3@example.com', 'getCounselRoster');
   const adm = call(x, ADMIN, 'getCounselRoster'), hr = call(x, HOMEROOM, 'getCounselRoster');
   const row = (r, id) => r.students.find((s) => s.id === id);
-  assert.deepStrictEqual(Object.keys(row(t1, x.mine.id)).sort(), ['classNo', 'count', 'grade', 'id', 'lastDate', 'name', 'number']);
+  assert.deepStrictEqual(Object.keys(row(t1, x.mine.id)).sort(), ['classNo', 'count', 'former', 'grade', 'id', 'lastDate', 'name', 'number']);
   assert.strictEqual(row(t1, x.mine.id).count, 2, '취소 제외');
   assert.strictEqual(row(t1, x.mine.id).lastDate, '2027-03-02', '취소한 마지막 날은 빠진다');
   assert.ok(!ids(t1).includes(x.other.id), '남의 담당 학생은 목록에 없다');

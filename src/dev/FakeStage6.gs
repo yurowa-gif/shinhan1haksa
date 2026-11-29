@@ -9,6 +9,7 @@
  *  - 탐구 기록(inquiry_records): 0번 3건(관심·진행 중·완료, 출처 셋), 1번 2건(이름 다름 표시 1, 취소 1), 2번 1건. 공개 섞음, 원본 파일 id는 가짜.
  *  - 피드백(feedback): 0번에게 프로필·이수 계획·탐구 기록 각 1건, 1번 취소 1건.
  *  - 상담 신청(counsel_requests): 0번 신청, 1번 확정, 2번 완료(상담일지에 연결), 3번 반려(사유), 4번 취소 — 열린 신청(신청·확정)은 학생마다 최대 1건.
+ *  - 지난 기간(2026 2학기가 있을 때): 7번은 지난 기간에 다른 교사(전 담당)가 담당 — 지난 기간 프로필 1·상담 1·상담 신청 1(완료)·탐구 1('이름 다름', 진행 중). 날짜는 지난 기간으로(created_at·updated_at을 시트에서 직접 고친다).
  *  - 상담일지(counsel_notes) 6단계 열: 2번(신청 연결·합의 사항 학부모 공개 TRUE·참고 프로필 v1), 0번(합의 사항 비공개·참고 v3), 1번(학부모 대상, 합의 사항 없음).
  * 시험(tests/features/fake_stage6.test.js)이 판정표(stage6-rules-draft 2절)에 필요한 모든 경우가 있는지 본다.
  */
@@ -28,7 +29,7 @@ function fake6Targets_(i) {
  * 순수: 6단계 가짜 행. term = 2027 1학기 행, ordered = [{student, enrollment}] 학번 순(12명 이상).
  * → {termPatch:{career_due}, profiles, plans, inquiries, feedback, requests, notes} (id 고정 — fakeId_ 접두어 fa6a·fa6b·fa6c·fa6d·fa6e·fa6f)
  */
-function buildFakeStage6_(term, ordered) {
+function buildFakeStage6_(term, ordered, past) {
   if (ordered.length < 12) throw new Error('2027 1학기 등록생이 12명 이상이어야 합니다(seedFakeStage1을 먼저).');
   var teacherOf = function (i) { return ordered[i].enrollment.teacher_email; };
   var sid = function (i) { return ordered[i].student.id; };
@@ -113,7 +114,23 @@ function buildFakeStage6_(term, ordered) {
   note(0, '2027-04-15', '진로', '학생', '가짜 합의: 방학 전까지 진로 프로필 보완', false, '3', '', true);
   note(1, '2027-03-30', '학습', '학부모', '', false, '', '', false);
 
-  return { termPatch: { career_due: FAKE6_DUE }, profiles: profiles, plans: plans, inquiries: inquiries, feedback: feedback, requests: requests, notes: notes };
+  // 지난 기간 줄이 있는 학생(7번): 전 담당 화면에 실제 줄이 보이게. past = {term, teacher}(전 담당 이메일). 날짜는 지난 기간(backdate가 created_at·updated_at을 고친다)
+  var extra = { enrollments: [], backdate: [] };
+  if (past && past.term && past.teacher) {
+    var i7 = 7, pid = function (prefix, n) { return fakeId_(prefix, n); };
+    extra.enrollments.push({ term_id: past.term.id, student_id: sid(i7), teacher_email: past.teacher });
+    profiles.push({ id: pid('fa6a0000', 100), term_id: past.term.id, student_id: sid(i7), version: '1', hopes: fake6Hopes_(i7, 1), targets: fake6Targets_(i7), interests: '가짜 관심 분야 8', strengths: '가짜 강점 8', concerns: '가짜 고민 8',
+      parent_fields: '', submitted_at: '2026-09-05T10:00:00', status: '유효', cancel_reason: '' });
+    notes.push({ id: pid('fa6f0000', 100), student_id: sid(i7), date: '2026-12-01', teacher_email: past.teacher, type: '진로', target: '학생', linked_violation_id: '', content: '가짜 상담 내용 (지난 기간)',
+      agreement: '가짜 · 지난 학기 진로 상담 정리', agreement_to_parent: 'FALSE', profile_version: '1', request_id: '', show_to_parent: 'FALSE', status: '유효', cancel_reason: '' });
+    var oldReq = { id: pid('fa6e0000', 100), term_id: past.term.id, student_id: sid(i7), requester_email: email(i7), wish_dates: '2026-11-20', topic: '진로', memo: '가짜 메모: 지난 학기 상담', status: '완료', decided_date: '2026-11-20', linked_note_id: '', cancel_reason: '' };
+    requests.push(oldReq);
+    inquiries.push({ id: pid('fa6c0000', 100), term_id: past.term.id, student_id: sid(i7), source_id: 'fake-src-8-100', recorded_at: '2026-10-12T09:00:00', source: 'ChatGPT', standards: '[12가짜01-01];[12가짜01-02]', subject: '가짜 교과 1',
+      title: '가짜 탐구 주제 (지난 기간)', question: '가짜 중심 질문 (지난 기간)', liked: 'TRUE', progress: '진행 중', result_link: '', memo: '가짜 메모 (지난 기간)', file_id: 'fake-drive-file-8', name_mismatch: 'TRUE', show_to_parent: 'FALSE', status: '유효', cancel_reason: '' });
+    extra.backdate.push({ sheet: 'counsel_requests', kind: 'counsel', id: oldReq.id, at: '2026-11-10T09:00:00' }, { sheet: 'inquiry_records', kind: 'db', id: pid('fa6c0000', 100), at: '2026-10-12T09:30:00' },
+      { sheet: 'career_profiles', kind: 'db', id: pid('fa6a0000', 100), at: '2026-09-05T10:00:00' }, { sheet: 'counsel_notes', kind: 'counsel', id: pid('fa6f0000', 100), at: '2026-12-01T16:00:00' });
+  }
+  return { termPatch: { career_due: FAKE6_DUE }, profiles: profiles, plans: plans, inquiries: inquiries, feedback: feedback, requests: requests, notes: notes, extra: extra };
 }
 
 /** 편집기에서 실행. setup() → seedFakeData() → seedFakeStage1() 뒤. 두 번 실행해도 중복 없음 */
@@ -138,7 +155,10 @@ function seedFakeStage6() {
     var ordered = readAll_('enrollments').filter(function (e) { return e.term_id === term.id && byId[e.student_id]; })
       .map(function (e) { return { student: byId[e.student_id], enrollment: e }; })
       .sort(function (a, b) { return String(a.student.student_no).localeCompare(String(b.student.student_no)); });
-    var data = buildFakeStage6_(term, ordered);
+    var pastTerm = readAll_('terms').filter(function (t) { return /^2026 2학기/.test(t.name); })[0];
+    var pastTeacher = '';
+    readAll_('users').forEach(function (u) { var em = normalizeEmail_(u.email); if (!pastTeacher && /hall_teacher/.test(String(u.roles)) && /^가짜 데이터/.test(String(u.memo)) && em !== normalizeEmail_(ordered[7].enrollment.teacher_email)) pastTeacher = em; });
+    var data = buildFakeStage6_(term, ordered, pastTerm && pastTeacher ? { term: pastTerm, teacher: pastTeacher } : null);
     var lines = [];
     if (!String(term.career_due || '').trim()) {
       updateRecord_('terms', term.id, data.termPatch, owner);
@@ -156,6 +176,29 @@ function seedFakeStage6() {
       fresh.forEach(function (r) { appendRecord_(pair[0], r, owner, 'counsel'); });
       lines.push(pair[0] + ' +' + fresh.length);
     });
+    // 지난 기간 학생(7번): 지난 기간 등록 + 날짜를 지난 기간으로(시트 칸을 직접 고친다 — appendRecord_가 created_at을 지금으로 찍기 때문, 개발용 가짜 자료 전용)
+    data.extra.enrollments.forEach(function (e) {   // 7번의 지난 기간 담당을 전 담당 교사로(등록 행이 이미 있으면 담당만 바꾼다)
+      invalidate_('db', 'enrollments');
+      var cur = readAll_('enrollments').filter(function (x) { return x.term_id === e.term_id && x.student_id === e.student_id; })[0];
+      if (!cur) appendRecord_('enrollments', e, owner);
+      else if (normalizeEmail_(cur.teacher_email) !== normalizeEmail_(e.teacher_email)) updateRecord_('enrollments', cur.id, { teacher_email: e.teacher_email }, owner);
+    });
+    data.extra.backdate.forEach(function (b) { fake6Backdate_(b.sheet, b.kind, b.id, b.at); });
+    if (data.extra.enrollments.length) lines.push('지난 기간 담당 ' + data.extra.enrollments.length + '명');
     return '가짜 6단계 데이터: ' + lines.join(', ');
   });
+}
+
+/** 개발용: 행의 created_at·updated_at 칸을 날짜로 고친다(가짜 자료의 지난 기간 줄 날짜용). 락 안에서만 부른다 */
+function fake6Backdate_(sheetName, kind, id, at) {
+  var sh = getSheet_(kind, sheetName), values = sh.getDataRange().getValues(), head = values[0].map(function (h) { return String(h); });
+  var ci = head.indexOf('created_at'), ui = head.indexOf('updated_at');
+  for (var r = 1; r < values.length; r++) {
+    if (String(values[r][0]) === String(id)) {
+      if (ci >= 0) sh.getRange(r + 1, ci + 1).setValue(at);
+      if (ui >= 0) sh.getRange(r + 1, ui + 1).setValue(at);
+      invalidate_(kind, sheetName);
+      return;
+    }
+  }
 }

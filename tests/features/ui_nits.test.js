@@ -214,3 +214,9 @@ test('C53 학생 타임라인 화면(정적): UI.timeline 부품, 전 담당 읽
   assert.ok(/page=inquirystudent&student=/.test(s) && /getInquiryStudent/.test(ui('screen_inquirystudent.html')) && /읽기 전용입니다/.test(ui('screen_inquirystudent.html')) && !/saveInquiryProgress|setInquiryShare|uploadInquiryFile/.test(ui('screen_inquirystudent.html')), '탐구 줄 → 교사용 읽기 전용 화면(쓰는 호출 없음)');
   assert.ok(/학생 타임라인 열기/.test(ui('screen_requests.html')) && /학생 타임라인 열기/.test(ui('screen_counsel.html')) && /학생 타임라인 열기/.test(ui('screen_career.html')), '다른 화면의 [학생 타임라인 열기]');
 });
+
+test('전 담당 문구(C53 후속): 타임라인 머리 "지금 담당", 상담일지·탐구 화면 빈 문구 "담당했던 기간에는 …"', () => {
+  const ui = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'ui', f), 'utf8');
+  assert.ok(/v\.kind === 'former' \? '지금 담당 ' : '담당 '/.test(ui('screen_timeline.html')), '전 담당 머리 지금 담당');
+  assert.ok(/담당했던 기간에는 상담 기록이 없습니다/.test(ui('screen_counsel.html')) && /담당했던 기간 상담 /.test(ui('screen_counsel.html')) && /담당했던 기간에는 올라온 탐구 기록이 없습니다/.test(ui('screen_inquirystudent.html')), '빈 문구');
+});
