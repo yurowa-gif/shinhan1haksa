@@ -37,8 +37,7 @@ function nightlyBackup() {
   var owner = assertOwnerRun_();
   // 결정 105: 적용일이 된 퇴실의 열린 상담 신청을 닫는다. 백업과 서로 막지 않는다(닫기가 실패해도 백업은 돌고, 백업이 실패해도 닫기는 이미 돌았다). 실패는 audit_log에 남는다
   try {
-    var closed = withLock_(function () { return crqCloseForLeave_(owner); });
-    if (closed) bakAudit_('leave:close', '퇴실한 학생의 열린 상담 신청 ' + closed + '건 닫음(밤 작업)', owner);
+    withLock_(function () { return crqCloseForLeave_(owner); });   // 닫은 건수는 crqCloseForLeave_가 audit_log 'leave:close'에 남긴다
   } catch (e) { bakAudit_('leave:close-failed', notifyErrText_(e), owner); }
   return bakRun_(owner);
 }

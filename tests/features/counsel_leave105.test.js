@@ -72,3 +72,26 @@ test('밤 작업: 닫기가 실패해도 백업은 돌고 실패가 audit_log에
   assert.ok(res2 && res2.date, '닫기가 실패해도 백업은 돈다');
   assert.ok(y.env.rows('audit_log').slice(b0).some((l) => l.action === 'leave:close-failed'), '실패가 audit_log에');
 });
+
+test('감사 기록: 상담 신청 반려·취소 사유와 상담 취소 사유는 audit_log에 글 그대로 남지 않고 (내용 생략, N자)만 · 자동 닫기는 leave:close 한 줄(건수만)', () => {
+  const x = makeEnv();
+  const teacher = x.enr.teacher_email, REJ = 'ZZ-반려사유-표식', CAN = 'ZZ-신청취소-표식', NOTE = 'ZZ-상담취소-표식';
+  const r1 = call(x, STUDENT, 'submitCounselRequest', { dates: ['2027-03-12'], topic: '진로', memo: '' });
+  assert.strictEqual(call(x, teacher, 'decideCounselRequest', { studentId: x.me.id, requestId: r1.id, action: 'reject', reason: REJ }).ok, true);
+  const r2 = call(x, STUDENT, 'submitCounselRequest', { dates: ['2027-03-13'], topic: '학습', memo: '' });
+  assert.strictEqual(call(x, STUDENT, 'cancelCounselRequest', r2.id, CAN).ok, true);
+  const n = call(x, teacher, 'saveCounselNote', note(x));
+  assert.strictEqual(call(x, teacher, 'cancelCounselNote', n.id, NOTE).ok, true);
+  const audit = JSON.stringify(x.env.rows('audit_log'));
+  for (const m of [REJ, CAN, NOTE]) assert.ok(!audit.includes(m), 'audit_log에 ' + m + ' 없음');
+  assert.ok(audit.includes('(내용 생략, ' + REJ.length + '자)') && audit.includes('(내용 생략, ' + NOTE.length + '자)'), '글자 수만');
+  assert.ok(x.env.rows('counsel_requests', 'counsel').some((q) => q.cancel_reason === REJ), '시트 행의 사유는 그대로');
+  // 퇴실 저장 락 안에서 닫을 때도 leave:close 한 줄(건수만)
+  const r3 = call(x, STUDENT, 'submitCounselRequest', { dates: ['2027-03-14'], topic: '진로', memo: '' });
+  x.leave();
+  const a0 = x.env.rows('audit_log').length;
+  x.env.asOwner((c) => c.crqCloseLeaveSafe_(teacher));
+  const lines = x.env.rows('audit_log').slice(a0).filter((l) => l.action === 'leave:close');
+  assert.strictEqual(lines.length, 1);
+  assert.ok(/1건 닫음/.test(JSON.stringify(lines[0])) && !JSON.stringify(lines[0]).includes(r3.id), '건수만, 신청 내용·id 없음');
+});

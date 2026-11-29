@@ -67,7 +67,7 @@ var AUDIT_TEXT_COLS = {
     inquiry_records: ['title', 'question', 'memo'],
     feedback: ['content']
   },
-  counsel: { counsel_notes: ['content', 'agreement'], counsel_requests: ['memo'] }
+  counsel: { counsel_notes: ['content', 'agreement', 'cancel_reason'], counsel_requests: ['memo', 'cancel_reason'] }   // 취소·반려 사유도 상담 글이라 글자 수만 남긴다(CLAUDE.md 6, 결정 42). 시트 행의 cancel_reason은 그대로 남는다
 };
 
 function auditTextCols_(sheetName, kind) {
