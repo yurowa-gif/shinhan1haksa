@@ -171,7 +171,7 @@ function coursePlanCheck_(curriculum, entryYear, selections, existing) {
   });
   Object.keys(picked).sort().forEach(function (k) {
     var n = cur[k].pickN, p = k.split('|');
-    if (n > 0 && picked[k] > n) errors.push(p[0] + '학년 ' + p[1] + '학기 ' + p[2] + ' 묶음에서는 ' + n + '과목까지 고를 수 있습니다. 지금 ' + picked[k] + '과목입니다.');
+    if (n > 0 && picked[k] > n) errors.push(p[0] + '학년 ' + p[1] + '학기 ' + p[2] + ' 선택군에서는 ' + n + '과목까지 고를 수 있습니다. 지금 ' + picked[k] + '과목입니다.');
   });
   var keep = {};
   rows.forEach(function (r) { keep[careerSlotKey_(r) + '|' + r.course] = true; });

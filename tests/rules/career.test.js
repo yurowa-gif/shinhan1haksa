@@ -80,7 +80,7 @@ test('coursePlanCheck_: 편제에 없는 과목·택N 초과(F15)·같은 과목
   assert.deepStrictEqual([ok.errors, ok.warnings, ok.rows.length], [[], [], 5]);
   assert.deepStrictEqual(ok.rows[1], { entry_year: '2026', grade: '2', semester: '1', choice_group: '일반선택A', course: '화학' });
   const T = [
-    [[SEL('일반선택A', '물리학'), SEL('일반선택A', '화학'), SEL('일반선택A', '생명과학')], /^2학년 1학기 일반선택A 묶음에서는 2과목까지 고를 수 있습니다\. 지금 3과목입니다\.$/],
+    [[SEL('일반선택A', '물리학'), SEL('일반선택A', '화학'), SEL('일반선택A', '생명과학')], /^2학년 1학기 일반선택A 선택군에서는 2과목까지 고를 수 있습니다\. 지금 3과목입니다\.$/],
     [[SEL('일반선택A', '지구과학')], /2학년 1학기 일반선택A에 지구과학 과목이 없습니다/],
     [[SEL('진로선택', '물리학')], /진로선택에 물리학 과목이 없습니다/],
     [[SEL('진로선택', '천문학')], /진로선택에 천문학 과목이 없습니다/],   // 취소된 편제 줄

@@ -127,3 +127,20 @@ function counselNoteCheck_(input, opts) {
 function counselView_(note, viewer, opts) {
   return s6Pick_(note, s6Visible_(viewer, 'note', note), opts);
 }
+
+/**
+ * 퇴실로 닫을 상담 신청(결정 105) → [{id, studentId, patch:{status:'취소', cancel_reason:'퇴실'}}].
+ * requests = counsel_requests 행, changes = status_changes 행, today 'yyyy-MM-dd'.
+ * 오늘 학사 입실이 아닌 학생(일반·임시 퇴실 모두 — 총괄 가정 ①)의 열린 신청('신청'·'확정')만. 기능이 퇴실 저장 때와 밤 작업에서 부른다.
+ * 적용일이 앞날인 퇴실은 그날이 되어야 고른다(총괄 가정 ②). 학사 기록이 아예 없는 학생도 입실이 아니라 닫는다.
+ */
+function counselRequestsToClose_(requests, changes, today) {
+  var d = ruleStr_(today).slice(0, 10), out = [], memo = {};
+  (requests || []).forEach(function (r) {
+    if (!r || COUNSEL_REQ_OPEN.indexOf(ruleStr_(r.status)) < 0) return;
+    var sid = ruleStr_(r.student_id);
+    if (!(sid in memo)) memo[sid] = statusOn_(changes, sid, '학사', d) === '입실';
+    if (!memo[sid]) out.push({ id: ruleStr_(r.id), studentId: sid, patch: { status: '취소', cancel_reason: '퇴실' } });
+  });
+  return out;
+}
