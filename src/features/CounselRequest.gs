@@ -155,6 +155,10 @@ function crqCloseForLeave_(actorEmail) {
   if (!open.length) return 0;
   var plan = counselRequestsToClose_(open, readAll_('status_changes'), today_());
   plan.forEach(function (p) { updateRecord_(CRQ_SHEET, p.id, p.patch, actorEmail || 'system', 'counsel'); });
+  if (plan.length) {   // 저장 때든 밤 작업이든 같은 줄: 닫은 수 + 닫은 신청 id(개인정보 아님, 길면 앞 20개 + '외 n건'). 닫은 것이 없으면 남기지 않는다
+    var ids = plan.map(function (p) { return p.id; });
+    writeAudit_('-', '', 'leave:close', null, null, actorEmail || 'system', 'db', '퇴실한 학생의 열린 상담 신청 ' + plan.length + '건 닫음: ' + ids.slice(0, 20).join(', ') + (ids.length > 20 ? ' 외 ' + (ids.length - 20) + '건' : ''));
+  }
   return plan.length;
 }
 
