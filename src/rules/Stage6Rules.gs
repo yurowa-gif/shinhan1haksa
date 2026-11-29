@@ -210,7 +210,7 @@ var S6_TIMELINE_CHIPS = [
   { key: 'out', label: 'OUT', kinds: ['out'] },
   { key: 'attendance', label: '출결', kinds: ['attendance'] }
 ];
-var S6_TIMELINE_EMPTY = { all: '아직 기록이 없습니다.', allHelp: '진로 프로필을 내거나 상담·탐구 기록이 생기면 여기에 날짜순으로 나옵니다.', chip: '이 종류의 기록이 없습니다.' };
+var S6_TIMELINE_EMPTY = { all: '아직 기록이 없습니다.', allHelp: '진로 프로필을 내거나 상담·탐구 기록이 생기면 여기에 날짜순으로 나옵니다.', past: '이 기간에는 기록이 없습니다.', chip: '이 종류의 기록이 없습니다.' };
 
 /** 날짜(yyyy-MM-dd)가 속한 운영 기간 id(terms 행의 start_date~end_date, 양 끝 포함). 없으면 ''. */
 function s6TermOf_(terms, ymd) {
@@ -223,10 +223,13 @@ function s6TermOf_(terms, ymd) {
  * 학생 타임라인(교사용, F17, 시안 t-timeline, 결정 96·97·104) → {groups, chips, empty}.
  * sources = {profiles, plans, inquiries, feedback, requests, notes, violations, attendance}(그 학생 것이 아니어도 된다 — studentId로 거른다).
  *   attendance = [{termId, month('yyyy-MM', 이번 기간 달마다) 또는 ''(기간 전체 — 지난 기간), totals}] — totals는 attResultTotals_ 결과(기능이 낸다).
- * ctx = {terms, enrollments, base, email, names:{email: 이름}}
+ * ctx = {terms, enrollments, base, email, names:{email: 이름}, today('yyyy-MM-dd')}
+ *   today(R31): 시작일이 today보다 늦은 기간(다음 기간 명단을 미리 올린 것)은 묶음에서 뺀다. 그 기간에 줄이 있으면(날짜 오입력)
+ *   숨기지 않고 이번 기간(base.nowTermId) 묶음에 넣는다 — 이번 기간이 없으면(퇴실) 뺀다. today가 비면 거르지 않는다.
  *   base = s6RoleForRow_의 base(학생 본인·학부모가 아닌 교사 화면: role 'admin'|'homeroom'|'none', hallTeacher, nowTermId).
  *   관리자이면서 학사 교사인 사람은 role에 관리자를 넣지 말고 adminToo: true를 준다(담당 기간은 담당, 그 밖은 관리자 — crqViewer_와 같은 순서).
- * groups = [{termId, termName, teacherEmail(그 기간 담당), teacherName, now(이번 기간), role(그 기간을 보는 자격), items:[{at, kind, title, detail, tags, ref}]}]
+ * groups = [{termId, termName, teacherEmail(그 기간 담당), teacherName, now(이번 기간), role(그 기간을 보는 자격), emptyText, emptyHelp, items:[{at, kind, title, detail, tags, ref}]}]
+ *   emptyText·emptyHelp = 줄이 없을 때의 문구(이번 기간 empty.all·allHelp, 지난 기간 empty.past·'').
  *   최근 기간(시작일이 늦은 것)이 위, 기간 안에서 최근 줄이 위. 보는 사람이 못 보는 기간은 묶음째 뺀다:
  *   기간마다 s6RoleForRow_(그 기간) → s6Visible_(viewer, 'timeline')가 비면 뺀다. 담임은 이번 기간만(결정 104 총괄 가정).
  *   묶음은 그 학생이 등록된 기간 + 줄이 있는 기간이다(줄이 없는 기간도 묶음은 남는다 — 화면은 empty.all을 그린다).
@@ -311,8 +314,11 @@ function s6TimelineView_(sources, studentId, ctx) {
     teacherOf[t] = ruleStr_(e.teacher_email).toLowerCase();
     if (termIds.indexOf(t) < 0) termIds.push(t);
   });
+  var nowId = ruleStr_(base.nowTermId), groups = [], today = ruleStr_(c.today).slice(0, 10);
+  var future = function (t) { return !!today && t !== nowId && ruleStr_((termById[t] || {}).start_date) > today; };
+  lines.forEach(function (l) { if (l.termId && future(l.termId)) l.termId = nowId; });   // 앞날 기간의 줄(날짜 오입력)은 이번 기간으로
+  termIds = termIds.filter(function (t) { return !future(t); });
   lines.forEach(function (l) { if (l.termId && termIds.indexOf(l.termId) < 0) termIds.push(l.termId); });
-  var nowId = ruleStr_(base.nowTermId), groups = [];
   termIds.forEach(function (t) {
     var v = s6RoleForRow_(c.enrollments, c.email, sid, t, base);
     if (v.role !== 'assigned' && base.adminToo) v = { role: 'admin', isSelf: false, isChild: false };
@@ -323,7 +329,8 @@ function s6TimelineView_(sources, studentId, ctx) {
     });
     var term = termById[t] || {};
     groups.push({ termId: t, termName: ruleStr_(term.name) || t, start: ruleStr_(term.start_date), teacherEmail: teacherOf[t] || '',
-      teacherName: teacherOf[t] ? nameOf(teacherOf[t]) : '', now: t === nowId, role: v.role, items: items });
+      teacherName: teacherOf[t] ? nameOf(teacherOf[t]) : '', now: t === nowId, role: v.role,
+      emptyText: t === nowId ? S6_TIMELINE_EMPTY.all : S6_TIMELINE_EMPTY.past, emptyHelp: t === nowId ? S6_TIMELINE_EMPTY.allHelp : '', items: items });
   });
   groups.sort(function (a, b) { return a.start !== b.start ? (a.start > b.start ? -1 : 1) : (a.termId < b.termId ? -1 : 1); });
   groups.forEach(function (g) { delete g.start; });
