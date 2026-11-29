@@ -92,8 +92,11 @@ var SCREENS = {
   // 6단계 F17 상담 신청(C49-A): 학생이 신청·내 신청 목록(counselreq), 담당교사·관리자가 신청 처리(requests)
   counselreq: { file: 'ui/screen_counselreq', title: '내 상담 신청', view: 'counsel.request.create' },
   requests: { file: 'ui/screen_requests', title: '상담 신청 처리', view: 'counsel.request.list' },
+  mynotes: { file: 'ui/screen_mynotes', title: '내 상담 기록', view: 'counsel.agreement.publish' },   // 학생만(합의 사항 공개를 고르는 사람)
   timetable: { file: 'ui/screen_timetable', title: '시간표', view: 'timetable.screen' },
-  inbox: { file: 'ui/screen_inbox', title: '확인함', view: 'inbox.view' }
+  inbox: { file: 'ui/screen_inbox', title: '확인함', view: 'inbox.view' },
+  curriculum: { file: 'ui/screen_curriculum', title: '교육과정 올리기', view: 'curriculum.edit' },
+  career: { file: 'ui/screen_career', title: '진로 프로필', view: 'career.view' }
 };
 
 /**
@@ -109,6 +112,7 @@ function screenParams_(p) {
   if (ROLES.indexOf(String(p.role)) >= 0) out.role = String(p.role);   // 한 화면을 여러 역할이 쓸 때(시간표) 어느 쪽으로 열지
   if (String(p.prefill) === 'out2') out.prefill = 'out2';   // 2OUT 퇴실 확정 뒤 입퇴실 화면 미리 채우기
   if (/^[0-9a-fA-F-]{8,40}$/.test(String(p.student || ''))) out.student = String(p.student);   // 학생 id(UUID 모양만)
+  if (/^[0-9a-fA-F-]{8,40}$/.test(String(p.request || ''))) out.request = String(p.request);   // 상담 신청 id(UUID 모양만, 상담일지가 신청에서 넘어올 때)
   return JSON.stringify(out).replace(/</g, '\\u003c');
 }
 
@@ -175,7 +179,7 @@ function getHomeData(role) {
   // 2단계 교사 홈 카드(각 기능 파일의 훅). 보고 있는 홈 역할이 그 보기 키를 가질 때만 부른다(출결 담당·근무표 담당자 홈에 OUT·급식 없음, 학생·학부모 홈에는 없음).
   // 훅 하나가 실패해도 홈 전체는 열린다(setup 전 탭 없음 등). ms = 훅마다 걸린 시간 — 확인 ③에서 재고, PRD §9 3초를 넘으면 카드별 호출로 바꾼다
   var perms = permissions_();
-  [['duty', dtyHomeInfo_, 'duty.view'], ['out', vioHomeInfo_, 'out.view'], ['food', foodHomeInfo_, 'status.list'], ['docs', docHomeInfo_, 'doc.view'], ['events', evtHomeInfo_, 'event.view'], ['counsel', cnlHomeInfo_, 'counsel.list'], ['counselreq', crqHomeInfo_, 'counsel.request.list'], ['facility', facHomeInfo_, 'facility.view'], ['timetable', ttcHomeInfo_, 'timetable.list']].forEach(function (h) {
+  [['duty', dtyHomeInfo_, 'duty.view'], ['out', vioHomeInfo_, 'out.view'], ['food', foodHomeInfo_, 'status.list'], ['docs', docHomeInfo_, 'doc.view'], ['events', evtHomeInfo_, 'event.view'], ['counsel', cnlHomeInfo_, 'counsel.list'], ['counselreq', crqHomeInfo_, 'counsel.request.list'], ['facility', facHomeInfo_, 'facility.view'], ['timetable', ttcHomeInfo_, 'timetable.list'], ['career', carHomeInfo_, 'career.list']].forEach(function (h) {
     if (!hasAnyAllowedRole_([role], perms[h[2]].roles)) return;
     var t0 = Date.now();
     try {
@@ -237,6 +241,7 @@ function getHomeData(role) {
       var me = readAll_('students').filter(function (s) { return normalizeEmail_(s.email) === user.email; })[0];
       base.me = me ? studentSummary_(me, term) : null;
       base.accountEmail = user.email;   // 본인 이메일만(계정을 못 찾았을 때 어느 계정으로 열렸는지 보이려고, C39)
+      try { base.career = carStudentHome_(user); } catch (e) { console.error('진로 홈: ' + e.message); }
       return base;
 
     case 'parent':

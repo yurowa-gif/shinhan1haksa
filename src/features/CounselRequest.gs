@@ -33,15 +33,20 @@ function crqTeacherOf_(enrollments, termId, studentId) {
 }
 
 /**
- * 이 접속자가 그 학생의 그 기간(termId) 신청을 어떤 자격으로 보나 → s6Visible_의 viewer.
- * 학생 본인 > 관리자 > 그 기간 담당교사('assigned', 결정 97) > 자기 반 담임 > none. 학부모는 신청을 보지 못한다(none).
+ * 이 접속자가 그 학생의 그 기간(termId) 신청을 어떤 자격으로 보나 → s6Visible_의 viewer(규칙 s6RoleForRow_).
+ * 학생 본인 > 담당교사('assigned' = 그 신청의 기간 담당 또는 지금 담당, 결정 97·104) > 관리자 > 자기 반 담임 > none — Career.gs carViewer_와 같은 순서.
+ * 관리자이면서 학사 교사인 사람(소유자 선생님)이 자기 담당 학생의 신청을 처리할 수 있게 담당을 관리자보다 먼저 본다(보이는 칸은 판정표에서 둘 다 ALL로 같다).
+ * 학부모는 신청을 보지 못한다(none).
  */
 function crqViewer_(user, student, termId, enrollments) {
-  if (portalWho_().ownStudentIds.indexOf(student.id) >= 0 && hasRole_(user, 'student')) return { role: 'student', isSelf: true, isChild: false };
+  var self = portalWho_().ownStudentIds.indexOf(student.id) >= 0 && hasRole_(user, 'student');
+  var now = getCurrentTerm_();
+  var base = { role: self ? 'student' : hasRole_(user, 'homeroom') && sameClass_(user.homeroomClass, student.grade, student.class_no) ? 'homeroom' : 'none',
+    isSelf: self, isChild: false, hallTeacher: hasRole_(user, 'hall_teacher'), nowTermId: now ? now.id : '' };
+  var v = s6RoleForRow_(enrollments, user.email, student.id, termId, base);
+  if (v.role === 'student' || v.role === 'assigned') return v;
   if (hasRole_(user, 'admin')) return { role: 'admin', isSelf: false, isChild: false };
-  if (hasRole_(user, 'hall_teacher') && crqTeacherOf_(enrollments, termId, student.id) === user.email) return { role: 'assigned', isSelf: false, isChild: false };
-  if (hasRole_(user, 'homeroom') && sameClass_(user.homeroomClass, student.grade, student.class_no)) return { role: 'homeroom', isSelf: false, isChild: false };
-  return { role: 'none', isSelf: false, isChild: false };
+  return v;
 }
 
 /** 한 신청을 보는 사람에 맞게 줄인다(s6Visible_이 돌려준 칸만) + 희망 날짜 배열. 못 보면 null */
@@ -100,7 +105,8 @@ function getCounselRequestsOfStudent(studentId) {
  * 담당교사·관리자의 상담 신청 목록(counsel.request.list는 역할만 — 학생별 범위는 여기서 계산).
  * 담당교사 = 지금 자기 담당 학생(이번 기간 등록)의 신청 전부(지난 기간 신청 포함), 관리자 = 이번 기간 학사생 전체의 신청.
  * 지난 기간 담당이었지만 지금 담당이 아닌 교사는 이 목록에 넣지 않는다(결정 97 — 그 학생 화면에서 학생별로 본다).
- * → {ok, today, open:n(날짜를 아직 안 정한 '신청' 건수), requests:[{…crqView_, student:{id,name,grade,classNo,number}}]} (처리할 것 = 신청·확정이 위, 새 신청이 위)
+ * → {ok, today, open:n(날짜를 아직 안 정한 '신청' 건수), requests:[{…crqView_, student:{id,name,grade,classNo,number}, canDecide}]}
+ * 순서: 신청 → 확정 → 지난 신청. 신청·확정은 가장 이른 희망·확정 날짜 순(급한 것이 위), 지난 신청은 새 것이 위
  */
 function getCounselRequestList() {
   var user = requirePermission_('counsel.request.list');
@@ -123,15 +129,18 @@ function getCounselRequestList() {
     v.student = crqStudentView_(s);
     v.canDecide = viewer.role === 'assigned';   // 버튼을 그릴지만 알린다(처리할 때 서버가 다시 판정)
     v._at = String(r.created_at);
+    v._first = v.status === '확정' ? ruleStr_(v.decided_date) : (v.wishDates || []).slice().sort()[0] || '';
     if (v.status === '신청') open++;
     out.push(v);
   });
   var rank = { '신청': 0, '확정': 1 };
-  out.sort(function (a, b) {
+  out.sort(function (a, b) {   // 처리할 것(신청·확정)은 가장 이른 날짜(희망·확정) 순, 지난 신청은 새 것이 위
     var ra = rank[a.status] === undefined ? 2 : rank[a.status], rb = rank[b.status] === undefined ? 2 : rank[b.status];
-    return ra !== rb ? ra - rb : a._at < b._at ? 1 : a._at > b._at ? -1 : 0;
+    if (ra !== rb) return ra - rb;
+    if (ra < 2 && a._first !== b._first) return a._first < b._first ? -1 : 1;
+    return a._at < b._at ? 1 : a._at > b._at ? -1 : 0;
   });
-  out.forEach(function (v) { delete v._at; });
+  out.forEach(function (v) { delete v._at; delete v._first; });
   return { ok: true, today: d.today, open: open, requests: out };
 }
 
@@ -219,7 +228,7 @@ function cancelCounselRequest(requestId, reason) {
 
 /**
  * 담당교사가 신청을 처리한다. input = {studentId, requestId, action:'confirm'|'reject', date, reason}.
- * counsel.request.decide(scope student·담당교사만)를 studentId로 판정하고, 락 안에서 그 신청이 그 학생 것인지·그 신청의 기간에 내가 담당이었는지·그 학생이 지금 학사생인지 다시 본다.
+ * counsel.request.decide(scope student·지금 담당교사만)를 studentId로 판정하고, 락 안에서 그 신청이 그 학생 것인지·내가 그 신청을 'assigned'로 보는지(결정 104)·그 학생이 지금 학사생인지 다시 본다.
  * confirm = 학생이 고른 희망 날짜 중 하나로 확정, reject = 사유(학생에게 보임)와 함께 반려(확정 뒤 '상담 못 함'도 같다).
  * 완료는 여기서 하지 않는다 — 상담일지를 저장할 때 일지와 이어서 한다(C49-B).
  * → {ok:true, status} | {ok:false, stale?, errors}. 학생에게 메일(락 밖, 날짜·사유 없음).
