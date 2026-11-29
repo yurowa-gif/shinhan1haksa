@@ -132,7 +132,7 @@ function getCoursePlanStudent(studentId) {
     if (!sems[k]) { sems[k] = { grade: r.grade, semester: r.semester, rows: [] }; keys.push(k); }
     sems[k].rows.push(r);
   });
-  var out = { ok: true, student: head, viewer: { role: base.role }, entryYear: entry, semesters: keys.sort().map(function (k) { return sems[k]; }), active: active };
+  var out = { ok: true, student: head, viewer: carViewerOut_(base.role, carFormerTerms_(user, d, sid, base.role)), entryYear: entry, semesters: keys.sort().map(function (k) { return sems[k]; }), active: active };
   if (base.role === 'parent') return out;
   var recs = cpRecs_(d, base, sid), tags = cpRecTags_(recs.list);
   out.recs = { list: recs.list, hasTargets: recs.hasTargets };
