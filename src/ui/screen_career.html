@@ -263,7 +263,7 @@
     body.appendChild(hint());
     Nav.bind(function (k) { if (String(k).indexOf('s:') === 0) detail(String(k).slice(2), 0); else toList(); });   // 뒤로 가기(C39): 한 명 보기 → 목록
     drawList();
-    if (want && ctx.list.some(function (s) { return s.id === want; })) detail(want, 0);
+    if (want) detail(want, 0);   // 목록에 없어도 연다(타임라인에서 온 전 담당교사) — 서버가 볼 수 있는지 판정한다
 
     function toList() { seq++; picked = ''; clear(body); body.appendChild(hint()); wrap.classList.remove('has-detail'); drawList(); window.scrollTo(0, 0); }
     function drawList() {
@@ -280,12 +280,23 @@
             el('span', { class: 'ld-name', text: s.label }), el('span', { class: 'muted', text: s.line })]), pill]));
       });
     }
+    /** 전 담당교사 안내(결정 104): 지금은 담당이 아니고 담당했던 기간의 기록만 보인다 — 쓰는 단추는 서버가 canFeedback·canConfirm=false로 줘서 그려지지 않는다 */
+    function formerCard(v) {
+      if (!v || !v.former) return null;
+      return el('div', { class: 'card' }, [el('div', { class: 'car-tags', style: 'margin:0 0 6px' }, [UI.statusPill('mute', '읽기 전용')]),
+        el('div', { style: 'word-break:keep-all', text: (v.formerTerms || []).join(', ') + '에 담당했던 학생입니다. 그 기간의 기록만 보이고, 새로 쓰거나 고칠 수 없습니다.' })]);
+    }
+    function denied(sid) {
+      return el('div', { class: 'card' }, [el('div', { text: '이 학생의 기록을 볼 수 없습니다.' }),
+        el('button', { type: 'button', class: 'btn secondary', style: 'margin-top:8px', text: '목록으로 돌아가기', onclick: function () { Nav.back(toList); } })]);
+    }
     function detail(sid, version) {
       var mine = ++seq; picked = sid; wrap.classList.add('has-detail'); drawList();
       clear(body); body.appendChild(el('div', { class: 'loading', text: '불러오는 중입니다…' }));
-      call('getCareerStudent', sid, version).then(function (r) { if (mine === seq) { clear(body); drawDetail(r, sid); } }).catch(function (err) { if (mine === seq) { clear(body); showError(body, err); } });
+      call('getCareerStudent', sid, version).then(function (r) { if (mine === seq) { clear(body); drawDetail(r, sid); } }).catch(function (err) { if (mine === seq) { clear(body); body.appendChild(denied(sid)); } });
     }
     function drawDetail(r, sid) {
+      var fc = formerCard(r.viewer); if (fc) body.appendChild(fc);
       body.appendChild(el('div', { class: 'card' }, [el('h2', { text: r.student.title }), el('div', { class: 'muted', text: r.student.label + (r.student.teacherName ? ' · 담당 ' + r.student.teacherName : '') }),
         el('div', { class: 'car-tools', style: 'margin-top:8px' }, [el('button', { type: 'button', class: 'btn secondary ld-narrow', text: '학생 바꾸기', onclick: function () { Nav.back(toList); } })])]));
       if (!r.current) {

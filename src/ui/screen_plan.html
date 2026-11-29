@@ -223,7 +223,7 @@
     body.appendChild(hint());
     Nav.bind(function (k) { if (String(k).indexOf('s:') === 0) detail(String(k).slice(2)); else toList(); });
     drawList();
-    if (want && ctx.list.some(function (s) { return s.id === want; })) detail(want);
+    if (want) detail(want);   // 목록에 없어도 연다(타임라인에서 온 전 담당교사) — 서버가 볼 수 있는지 판정한다
 
     function toList() { seq++; picked = ''; clear(body); body.appendChild(hint()); wrap.classList.remove('has-detail'); drawList(); window.scrollTo(0, 0); }
     function drawList() {
@@ -240,12 +240,23 @@
             el('span', { class: 'ld-name', text: s.label }), el('span', { class: 'muted', text: s.line })]), pill]));
       });
     }
+    /** 전 담당교사 안내(결정 104): 지금은 담당이 아니고 담당했던 기간의 기록만 보인다 — 쓰는 단추는 서버가 canFeedback·canConfirm=false로 줘서 그려지지 않는다 */
+    function formerCard(v) {
+      if (!v || !v.former) return null;
+      return el('div', { class: 'card' }, [el('div', { class: 'pl-tags', style: 'margin:0 0 6px' }, [UI.statusPill('mute', '읽기 전용')]),
+        el('div', { style: 'word-break:keep-all', text: (v.formerTerms || []).join(', ') + '에 담당했던 학생입니다. 그 기간의 기록만 보이고, 새로 쓰거나 고칠 수 없습니다.' })]);
+    }
+    function denied(sid) {
+      return el('div', { class: 'card' }, [el('div', { text: '이 학생의 기록을 볼 수 없습니다.' }),
+        el('button', { type: 'button', class: 'btn secondary', style: 'margin-top:8px', text: '목록으로 돌아가기', onclick: function () { Nav.back(toList); } })]);
+    }
     function detail(sid) {
       var mine = ++seq; picked = sid; wrap.classList.add('has-detail'); drawList();
       clear(body); body.appendChild(el('div', { class: 'loading', text: '불러오는 중입니다…' }));
-      call('getCoursePlanStudent', sid).then(function (r) { if (mine === seq) { clear(body); drawDetail(r, sid); } }).catch(function (err) { if (mine === seq) { clear(body); showError(body, err); } });
+      call('getCoursePlanStudent', sid).then(function (r) { if (mine === seq) { clear(body); drawDetail(r, sid); } }).catch(function (err) { if (mine === seq) { clear(body); body.appendChild(denied(sid)); } });
     }
     function drawDetail(r, sid) {
+      var fc = formerCard(r.viewer); if (fc) body.appendChild(fc);
       body.appendChild(el('div', { class: 'card' }, [el('h2', { text: r.student.title }), el('div', { class: 'muted', text: r.student.label + ' · ' + r.entryYear + '학년도 입학' }),
         el('div', { class: 'pl-tools', style: 'margin-top:8px' }, [el('button', { type: 'button', class: 'btn secondary ld-narrow', text: '학생 바꾸기', onclick: function () { Nav.back(toList); } })])]));
       var checks = [];
@@ -291,7 +302,7 @@
         });
         body.appendChild(el('div', { class: 'card' }, [confirmBtn, el('div', { class: 'muted', style: 'word-break:keep-all;margin-top:8px', text: '확정은 선생님이 확인했다는 표시입니다. 학생이 과목을 바꾸면 그 줄은 다시 "계획"이 됩니다.' })]));
       }
-      body.appendChild(plRecsCard(r.recs, true));
+      if (!(r.viewer && r.viewer.former)) body.appendChild(plRecsCard(r.recs, true));   // 전 담당에게는 권장 과목 참고가 없다(판정표 recs)
       var fbCard = plFeedbackCard(r.feedback, { title: '피드백', teacher: true, oncancel: r.canConfirm ? function (f) {
         UI.confirmWithReason({ title: '피드백 취소 처리', message: '취소해도 기록은 지워지지 않고 "취소"로 남습니다. 학생 화면에서는 사라집니다.', reasonLabel: '취소 사유', confirmText: '취소 처리',
           onconfirm: function (reason) { call('cancelCareerFeedback', f.id, reason).then(function (x) { if (!x.ok) { UI.toast(x.errors[0], { kind: 'warn' }); return; } UI.toast('취소 처리했습니다.', { kind: 'ok' }); detail(sid); }).catch(function (e) { UI.toast(e.message, { kind: 'warn' }); }); } });

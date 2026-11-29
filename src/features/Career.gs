@@ -61,6 +61,19 @@ function carProfileOut_(row, fields) {
   return out;
 }
 
+/**
+ * 전 담당교사 표시(결정 104): 지금은 담당이 아니지만(base.role 'none') 그 학생을 담당했던 기간이 있는 학사 교사 → 그 기간 이름들(시작일 순). 아니면 [].
+ * 응답의 viewer.former·viewer.formerTerms에만 쓴다(화면의 '읽기 전용' 안내). 이번 기간 정보는 싣지 않는다.
+ */
+function carFormerTerms_(user, d, sid, baseRole) {
+  if (baseRole !== 'none' || !hasRole_(user, 'hall_teacher')) return [];
+  var mine = {};
+  d.enrollments.forEach(function (e) { if (e.student_id === sid && normalizeEmail_(e.teacher_email) === user.email) mine[e.term_id] = true; });
+  return d.terms.filter(function (t) { return mine[t.id]; }).sort(function (a, b) { return a.start_date < b.start_date ? -1 : 1; }).map(function (t) { return t.name; });
+}
+
+function carViewerOut_(role, former) { return former.length ? { role: role, former: true, formerTerms: former } : { role: role }; }
+
 function carUserName_(d, email) {
   var u = d.users.filter(function (x) { return normalizeEmail_(x.email) === normalizeEmail_(email); })[0];
   return u ? u.name : '';
@@ -163,7 +176,7 @@ function getCareerStudent(studentId, version) {
   var seen = all.filter(function (r) { return s6Visible_(carViewer_(user, d, sid, r.term_id), 'profile', r, { isLatest: latest && r.id === latest.id }).length > 0; });
   var pick = null;
   if (seen.length) pick = (version ? seen.filter(function (r) { return Number(r.version) === Number(version); })[0] : null) || seen[seen.length - 1];
-  var out = { ok: true, student: head, viewer: { role: base.role }, total: seen.length, versions: seen.map(function (r) { return { version: Number(r.version), submittedAt: String(r.submitted_at) }; }),
+  var out = { ok: true, student: head, viewer: carViewerOut_(base.role, carFormerTerms_(user, d, sid, base.role)), total: seen.length, versions: seen.map(function (r) { return { version: Number(r.version), submittedAt: String(r.submitted_at) }; }),
     active: active, due: due, current: null, isLatest: false, feedback: [], canWrite: false, canFeedback: false };
   out.canWrite = s6CanWrite_(base, 'profile.submit', { active: active }).ok;
   if (!pick) return out;   // 아직 안 냄(학생·교사 화면의 빈 상태)
