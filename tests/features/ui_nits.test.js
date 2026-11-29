@@ -185,7 +185,9 @@ test('C52 탐구 기록 화면(정적): 학생 목록(AI 제안 꼬리표·진�
   assert.ok(/12 \* 1024 \* 1024/.test(s) && /이 파일의 기록은 이미 모두 올라와 있습니다\. 올릴 것이 없습니다\./.test(s), '12MB·이미 다 있음');
   assert.ok(!/file_id|name_mismatch/.test(s), '학생 화면은 원본 id·이름 다름 표시를 쓰지 않는다');
   const c = ui('screen_inquirycleanup.html');
-  assert.ok(/원본 파일 지우기/.test(c) && /되돌릴 수 없습니다/.test(c) && /kind: 'danger'/.test(c) && /지금 정리할 탐구 원본 파일이 없습니다/.test(c), '관리자 정리: 확인 시트·빨간 버튼·빈 상태');
+  assert.ok(/원본 파일 정리/.test(c) && /Drive 휴지통으로 옮깁니다\. 휴지통에서 30일 뒤 완전히 지워집니다\. 더 빨리 지우려면 Drive 휴지통을 비워 주세요\./.test(c) && !/되돌릴 수 없습니다/.test(c) && /휴지통으로 옮겼습니다/.test(c) && /kind: 'danger'/.test(c) && /지금 정리할 탐구 원본 파일이 없습니다/.test(c), '관리자 정리: 확인 시트(휴지통 30일, 사실대로)·빨간 버튼·빈 상태');
+  assert.ok(/min-height: var\(--tap\)/.test(c) && /width: 28px; height: 28px/.test(c) && /min-height: var\(--tap\)/.test(s) && /width: 28px; height: 28px/.test(s), '체크 칸 48px 줄·28px 칸(정리·내 기록이 맞습니다)');
+  assert.ok(/올리는 중…/.test(s) && /…외 /.test(s) && /state\.drafts/.test(s) && /Nav\.bind/.test(s) && /UI\.rowLink\(\{ href: r\.result_link, target: '_blank'/.test(s) && /UI\.formatDateKo|formatDateKo\(s\.leaveDate, true\)/.test(c), '올리는 중·외 n건·쓰던 글 지킴·뒤로 가기·결과물 링크·정리 날짜에 연도');
   assert.ok(/if \(iq\.length\)/.test(ui('Portal.html')) && /탐구 주제는 AI가 제안한 것으로, 자녀가 골라 진행하고 있습니다\./.test(ui('Portal.html')), '학부모 카드는 있을 때만');
   assert.ok(/page=inquiry'/.test(ui('home_student.html')) && /page=inquirycleanup/.test(ui('home_admin.html')), '홈 링크');
 });

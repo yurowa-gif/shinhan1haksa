@@ -254,11 +254,11 @@ function iqfHomeInfo_(user, role) {
 function getInquiryCleanup() {
   requirePermission_('inquiry.cleanup');
   var g = iqfCleanupGroups_(iqfLoad_());
-  return { ok: true, students: g.students.map(function (s) { return { studentId: s.studentId, label: s.label, leaveKo: s.leaveKo, since: s.since, files: s.files }; }), totalFiles: g.totalFiles, totalStudents: g.totalStudents };
+  return { ok: true, students: g.students.map(function (s) { return { studentId: s.studentId, label: s.label, leaveDate: s.leaveDate, leaveKo: s.leaveKo, since: s.since, files: s.files }; }), totalFiles: g.totalFiles, totalStudents: g.totalStudents };
 }
 
 /**
- * 고른 학생들의 원본 파일을 지운다(관리자만, Drive 휴지통). 락 안에서 정리 대상을 다시 계산해 그 안의 것만 지운다(그사이 복학 등으로 빠진 학생은 건드리지 않는다).
+ * 고른 학생들의 원본 파일을 Drive 휴지통으로 옮긴다(관리자만, setTrashed — 휴지통에서 30일 뒤 완전히 지워진다). 락 안에서 정리 대상을 다시 계산해 그 안의 것만 지운다(그사이 복학 등으로 빠진 학생은 건드리지 않는다).
  * 파일을 지우면 그 파일에서 온 시트 행은 '취소'(사유 '원본 파일 정리')로 남고 file_id가 비워진다. 지운 사실은 audit_log(inquiry:cleanup, 개수만)에 남는다.
  * 일부만 지워졌으면 실패한 파일의 행은 그대로 정리 대상으로 남는다. → {ok:true, deleted, failed, total}
  */
@@ -282,7 +282,7 @@ function cleanupInquiryFiles(studentIds) {
       byFile[fid].forEach(function (id) { patches.push({ id: id, patch: { status: '취소', cancel_reason: '원본 파일 정리', file_id: '' } }); });
     });
     bulkUpdateRecords_(IQF_SHEET, patches, user.email, 'db');
-    writeAudit_(IQF_SHEET, '', 'inquiry:cleanup', null, null, user.email, 'db', '원본 파일 ' + deleted + '개 삭제' + (failed ? ', ' + failed + '개 실패' : '') + '(학생 ' + Object.keys(want).length + '명 선택)');
+    writeAudit_(IQF_SHEET, '', 'inquiry:cleanup', null, null, user.email, 'db', '원본 파일 ' + deleted + '개 휴지통으로 옮김' + (failed ? ', ' + failed + '개 실패' : '') + '(학생 ' + Object.keys(want).length + '명 선택)');
     return { ok: true, deleted: deleted, failed: failed, total: files.length };
   });
 }

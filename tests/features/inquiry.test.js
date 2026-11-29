@@ -214,7 +214,7 @@ test('원본 정리(결정 100): 퇴실 1년 뒤 학생만 대상, 관리자만 
   assert.ok(x.rows().every((q) => q.status === '취소' && q.file_id === '' && q.cancel_reason === '원본 파일 정리'), '행은 취소로 남고 file_id가 빈다');
   assert.strictEqual(x.rows().length, 3, '행은 지우지 않는다');
   const log = x.env.rows('audit_log').slice(a0);
-  assert.ok(log.some((q) => q.action === 'inquiry:cleanup' && /1개 삭제/.test(JSON.stringify(q))), '지운 사실이 audit_log에');
+  assert.ok(log.some((q) => q.action === 'inquiry:cleanup' && /1개 휴지통으로 옮김/.test(JSON.stringify(q))), '지운 사실이 audit_log에');
   assert.ok(!log.some((q) => JSON.stringify(q).includes(x.me.name)), 'audit에 학생 이름 없음');
   assert.strictEqual(call(x, ADMIN, 'getInquiryCleanup').totalStudents, 0, '정리한 학생은 더 이상 대상이 아니다');
   assert.strictEqual(call(x, STUDENT, 'getInquiryStudent', '').rows.length, 0, '취소된 기록은 학생에게도 안 보인다(결정 100: 요약은 취소로 남는다)');
