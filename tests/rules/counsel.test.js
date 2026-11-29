@@ -2,7 +2,7 @@
 const assert = require('assert');
 const { test, loadGs, plain } = require('../helpers/harness');
 
-const ctx = loadGs(['src/rules/DateRules.gs', 'src/rules/AttendanceRules.gs', 'src/rules/Stage6Rules.gs', 'src/rules/CounselRules.gs']);
+const ctx = loadGs(['src/rules/DateRules.gs', 'src/rules/AttendanceRules.gs', 'src/rules/StatusRules.gs', 'src/rules/Stage6Rules.gs', 'src/rules/CounselRules.gs']);
 const TODAY = '2027-03-10';
 const req = (input, existing) => plain(ctx.counselRequestCheck_(Object.assign({ studentId: 's1', dates: ['2027-03-12'], topic: '진로', memo: '' }, input), TODAY, existing || []));
 
@@ -93,4 +93,23 @@ test('counselView_: 학생은 날짜·교사·합의 사항(유형·내용 없�
     const s = JSON.stringify(plain(ctx.counselView_(Object.assign({}, note, { agreement_to_parent: 'TRUE' }), { role, isSelf: true, isChild: true }, tn)));
     ['가짜 상담 내용', 'teacher@example.com', '"진로"', 'q1'].forEach((bad) => assert.ok(!s.includes(bad), role + ' ' + bad));
   });
+});
+
+test('counselRequestsToClose_(결정 105): 오늘 학사 입실이 아닌 학생(일반·임시 퇴실)의 신청·확정만 취소(사유 퇴실) — 앞날 퇴실은 그날부터', () => {
+  const CH = (sid, eff, value, extra) => Object.assign({ id: sid + eff, student_id: sid, item: '학사', value, effective_date: eff, status: '유효' }, extra || {});
+  const changes = [CH('s1', '2027-03-02', '입실'), CH('s1', '2027-04-10', '퇴실'),
+    CH('s2', '2027-03-02', '입실'),
+    CH('s3', '2027-03-02', '입실'), CH('s3', '2027-04-05', '퇴실', { reason: '임시 퇴실', memo: '[임시] return:2027-04-20' }),
+    CH('s4', '2027-03-02', '입실'), CH('s4', '2027-04-01', '퇴실', { status: '취소' })];
+  const R = (id, sid, status) => ({ id, student_id: sid, status });
+  const reqs = [R('a', 's1', '신청'), R('b', 's1', '확정'), R('c', 's1', '반려'), R('d', 's2', '신청'), R('e', 's3', '확정'), R('f', 's4', '신청'), R('g', 's5', '신청'), R('h', 's1', '취소')];
+  const close = (today) => plain(ctx.counselRequestsToClose_(reqs, changes, today));
+  assert.deepStrictEqual(close('2027-04-10'), [
+    { id: 'a', studentId: 's1', patch: { status: '취소', cancel_reason: '퇴실' } },
+    { id: 'b', studentId: 's1', patch: { status: '취소', cancel_reason: '퇴실' } },
+    { id: 'e', studentId: 's3', patch: { status: '취소', cancel_reason: '퇴실' } },
+    { id: 'g', studentId: 's5', patch: { status: '취소', cancel_reason: '퇴실' } }]);
+  assert.deepStrictEqual(close('2027-04-09').map((x) => x.id), ['e', 'g'], '퇴실 적용일 전날은 아직 입실(앞날 퇴실은 그날부터)');
+  assert.deepStrictEqual(close('2027-04-04').map((x) => x.id), ['g'], '취소된 퇴실 기록은 보지 않는다');
+  assert.deepStrictEqual(plain(ctx.counselRequestsToClose_([], changes, '2027-04-10')), []);
 });

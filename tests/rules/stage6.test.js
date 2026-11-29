@@ -104,18 +104,19 @@ test('s6ParentFields_: 항목 목록은 정해진 항목만·정해진 순서, �
   T.forEach(([k, row, want]) => assert.deepStrictEqual(plain(ctx.s6ParentFields_(row, k)), want, k + ' ' + JSON.stringify(row)));
 });
 
-test('s6CanWrite_: 누가 쓰나 — 학생 본인·담당교사만, 담임은 못 씀, 학사생이 아니게 되면 아무도 못 씀(결정 97)', () => {
+test('s6CanWrite_: 누가 쓰나 — 학생 본인·담당교사만, 담임은 못 씀, 학사생이 아니게 되면 쓰기·고치기·취소·공개 바꾸기 모두 아무도 못 함(결정 97·105)', () => {
   const W = {
     'profile.submit': ['student'], 'plan.edit': ['student'], 'plan.confirm': ['assigned'], 'inquiry.upload': ['student'],
     'feedback.write': ['assigned'], 'request.create': ['student'], 'request.cancel': ['student'], 'request.process': ['assigned', 'admin'],
-    'note.write': ['assigned'], 'note.publish': ['student'], 'profile.publish': ['student'], 'inquiry.progress': ['student'], 'inquiry.publish': ['student']
+    'note.write': ['assigned'], 'note.publish': ['student'], 'profile.publish': ['student'], 'inquiry.progress': ['student'], 'inquiry.publish': ['student'],
+    'plan.publish': ['student'], 'feedback.cancel': ['assigned'], 'note.revise': ['assigned'], 'note.cancel': ['assigned']
   };
   Object.keys(W).forEach((a) => ROLES.forEach((role) => {
     assert.strictEqual(ctx.s6CanWrite_(V(role), a, { active: true }).ok, W[a].includes(role), a + ' ' + role);
     assert.strictEqual(ctx.s6CanWrite_(V(role), a, { active: false }).ok, false, a + ' ' + role + ' 퇴실');
   }));
   assert.strictEqual(ctx.s6CanWrite_({ role: 'student', isSelf: false }, 'request.create', { active: true }).ok, false, '남의 신청');
-  assert.match(ctx.s6CanWrite_(V('student'), 'profile.submit', { active: false }).reason, /지난 기록은 계속 볼 수 있습니다/);
+  assert.match(ctx.s6CanWrite_(V('student'), 'profile.submit', { active: false }).reason, /고치거나 취소할 수 없습니다\. 지난 기록은 계속 볼 수 있습니다/);
   assert.strictEqual(ctx.s6CanWrite_(V('admin'), 'delete', { active: true }).ok, false);
 });
 
