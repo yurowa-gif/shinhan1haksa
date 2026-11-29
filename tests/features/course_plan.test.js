@@ -174,3 +174,20 @@ test('목록·홈: 확인할 학생이 위, 학사 교사 홈에만 plan.pending
   assert.deepStrictEqual(plain(env.call(PA, 'getCoursePlanContext', 'parent')), { ok: true, mode: 'parent' }, '학부모는 진로 화면의 카드로 본다');
   env.expectDenied('test.parent@example.com', 'plan.view', 'getCoursePlanStudent', env.rows('students').find((s) => !env.rows('guardian_links').some((g) => g.parent_email === PA && g.student_id === s.id)).id);
 });
+
+test('새로 고른 과목은 켜진 줄이 있어도 학부모 응답에 없다(늘 비공개로 시작) — 그대로인 켜진 줄은 계속 보인다 (R29)', () => {
+  const env = seeded(), sid = me(env).id;
+  env.call(ST, 'saveCoursePlan', [sel('2', '1', '선택군 A', '화법과 언어')]);
+  const a = live(env, sid)[0];
+  env.call(ST, 'setCoursePlanPublish', a.id, true);
+  const r = env.call(ST, 'saveCoursePlan', [sel('2', '1', '선택군 A', '화법과 언어'), sel('2', '1', '선택군 A', '대수'), sel('2', '2', 'B', '기하')]);
+  assert.deepStrictEqual(plain([r.added, r.same]), [2, 1]);
+  const rows = live(env, sid);
+  assert.strictEqual(rows.find((x) => x.course === '화법과 언어').show_to_parent, 'TRUE', '그대로인 줄은 켜진 채');
+  assert.deepStrictEqual(plain(rows.filter((x) => x.course !== '화법과 언어').map((x) => x.show_to_parent)), ['FALSE', 'FALSE'], '새 줄은 늘 FALSE');
+  const p = env.call(PA, 'getCoursePlanStudent', sid);
+  assert.deepStrictEqual(plain(p.semesters.flatMap((s) => s.rows.map((x) => x.course))), ['화법과 언어'], '학부모에게는 켠 줄만');
+  // 과목을 바꿔도(취소 + 새 줄) 새 줄은 비공개
+  env.call(ST, 'saveCoursePlan', [sel('2', '1', '선택군 A', '독서와 작문')]);
+  assert.deepStrictEqual(plain(env.call(PA, 'getCoursePlanStudent', sid).semesters), []);
+});
