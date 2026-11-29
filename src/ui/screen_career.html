@@ -297,11 +297,12 @@
     }
     function drawDetail(r, sid) {
       var fc = formerCard(r.viewer); if (fc) body.appendChild(fc);
-      body.appendChild(el('div', { class: 'card' }, [el('h2', { text: r.student.title }), el('div', { class: 'muted', text: r.student.label + (r.student.teacherName ? ' · 담당 ' + r.student.teacherName : '') }),
+      body.appendChild(el('div', { class: 'card' }, [el('h2', { text: r.student.title }), el('div', { class: 'muted', text: r.student.label + (r.student.teacherName ? ' · 지금 담당 ' + r.student.teacherName : '') }),
         el('div', { class: 'car-tools', style: 'margin-top:8px' }, [el('button', { type: 'button', class: 'btn secondary ld-narrow', text: '학생 바꾸기', onclick: function () { Nav.back(toList); } })]),
         UI.rowLink({ href: ((document.querySelector('a.back') || {}).href || '') + '?page=timeline&student=' + encodeURIComponent(sid), text: '학생 타임라인 열기' })]));
       if (!r.current) {
-        body.appendChild(el('div', { class: 'card' }, [el('div', { text: '아직 진로 프로필을 내지 않았습니다.' + (r.due && r.due.passed ? ' 마감(' + r.due.ko + ')이 지났습니다.' : '') }),
+        if (r.viewer && r.viewer.former) body.appendChild(el('div', { class: 'card' }, [el('div', { text: '담당했던 기간에는 진로 프로필 기록이 없습니다.' })]));   // 전 담당: 지금 기간 사정(마감·미제출)은 알리지 않는다
+        else body.appendChild(el('div', { class: 'card' }, [el('div', { text: '아직 진로 프로필을 내지 않았습니다.' + (r.due && r.due.passed ? ' 마감(' + r.due.ko + ')이 지났습니다.' : '') }),
           el('div', { class: 'muted', style: 'word-break:keep-all', text: '학생이 자기 화면에서 직접 냅니다. 선생님이 대신 낼 수 없습니다.' })]));
         return;
       }
@@ -312,7 +313,7 @@
         UI.confirmWithReason({ title: '피드백 취소 처리', message: '취소해도 기록은 지워지지 않고 "취소"로 남습니다. 학생 화면에서는 사라집니다.', reasonLabel: '취소 사유', confirmText: '취소 처리',
           onconfirm: function (reason) { call('cancelCareerFeedback', f.id, reason).then(function (x) { if (!x.ok) { UI.toast(x.errors[0], { kind: 'warn' }); return; } UI.toast('취소 처리했습니다.', { kind: 'ok' }); detail(sid, cur.version); }).catch(function (e) { UI.toast(e.message, { kind: 'warn' }); }); } });
       } : null });
-      body.appendChild(fbCard);
+      if (r.feedback.length || r.canFeedback) body.appendChild(fbCard);   // 남긴 피드백도 쓸 수도 없으면 '피드백' 제목만 남지 않게 그리지 않는다
       if (r.canFeedback) {
         var ta = el('textarea', { class: 'car-text', maxlength: '1200' }), fld = UI.field('피드백 쓰기 (학생에게 보임)', ta, { hint: '학부모에게는 보이지 않습니다. 학생이 보면 안 되는 내용은 상담일지에 써 주세요.' });
         var btn = el('button', { type: 'button', class: 'btn', text: '피드백 남기기' });
