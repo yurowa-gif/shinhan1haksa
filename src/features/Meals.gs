@@ -451,6 +451,7 @@ function foodWrite_(head, linked, cancels, actorEmail, restores) {
     return { id: c.id, patch: { status: '취소', cancel_reason: /^\[자동\] /.test(r) ? r : '[자동] ' + id + ' ' + (r || '새 신청으로 대체') } };
   }).concat((restores || []).map(function (r) { return { id: r.id, patch: { status: '유효', cancel_reason: '' } }; }));
   if (patches.length) bulkUpdateRecords_('status_changes', patches, actorEmail);
+  if ([h].concat(rows).some(function (r) { return String(r.item) === '학사'; })) crqCloseLeaveSafe_(actorEmail);   // 결정 105: 퇴실을 저장하면 열려 있던 상담 신청을 같은 락 안에서 닫는다(적용일이 앞날이면 밤 작업이)
   return { head: h, linked: rows };
 }
 

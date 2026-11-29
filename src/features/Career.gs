@@ -254,6 +254,8 @@ function cancelCareerFeedback(feedbackId, reason) {
     var row = readAll_('feedback').filter(function (f) { return f.id === String(feedbackId); })[0];
     if (!row || ruleStr_(row.status) === '취소') return carFail_('피드백을 찾을 수 없습니다. 화면을 새로 불러와 주세요.');
     requirePermission_('feedback.write', { studentId: row.student_id });
+    var wr = s6CanWrite_({ role: 'assigned', isSelf: false }, 'feedback.cancel', { active: statusOn_(readAll_('status_changes'), ruleStr_(row.student_id), '학사', today_()) === '입실' });   // 결정 105: 퇴실한 학생의 피드백은 취소도 못 한다
+    if (!wr.ok) return carFail_(wr.reason);
     if (normalizeEmail_(row.teacher_email) !== user.email) return carFail_('내가 쓴 피드백만 취소할 수 있습니다.');
     updateRecord_('feedback', row.id, { status: '취소', cancel_reason: why }, user.email);
     return { ok: true };

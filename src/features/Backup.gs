@@ -34,7 +34,9 @@ function runBackupNow() {
 }
 
 function nightlyBackup() {
-  return bakRun_(assertOwnerRun_());
+  var owner = assertOwnerRun_();
+  try { withLock_(function () { crqCloseForLeave_(owner); }); } catch (e) { console.warn('밤 작업: 퇴실 상담 신청 닫기 실패(다음 밤에 다시): ' + e.message); }   // 결정 105: 적용일이 된 퇴실의 열린 신청을 닫는다(백업과 별개로)
+  return bakRun_(owner);
 }
 
 /** 같은 때 두 번 돌지 않게(트리거 + 손으로 실행). 락 안에서 표시를 확인·남기고, 끝나면 지운다. 30분 지난 표시는 죽은 것으로 본다 */

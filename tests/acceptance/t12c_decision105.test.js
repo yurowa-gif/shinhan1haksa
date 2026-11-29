@@ -14,13 +14,13 @@ const { OWNER, A_EMAIL, T, AD, TODAY, world } = require('../helpers/stage6-world
 
 const WHY = /학사생이 아닌 학생/;
 
-/** 학생 A를 퇴실시킨다. o = {effective(기본 오늘), type('퇴실'|'임시'), requestedAt} */
+/** 학생 A를 퇴실시킨다. o = {effective(기본 오늘), type('퇴실'|'임시'), requestedAt(기본 오늘 — 저장하는 날 = 적용일이어야 저장 때 바로 닫는다)} */
 function leaveOn(w, o) {
   o = o || {};
   const sid = w.A.id, eff = o.effective || TODAY;
   const dorm = w.env.as(OWNER, (c) => c.statusOn_(c.readAll_('status_changes'), sid, '기숙사', TODAY)) === '입실';
   const kind = o.type === '임시' ? '임시 퇴실' : '퇴실';
-  const mv = { studentId: sid, type: (dorm ? '학사 및 기숙사 ' : '학사 ') + kind, requestedAt: o.requestedAt || '2027-04-19T10:00:00', effectiveDate: eff,
+  const mv = { studentId: sid, type: (dorm ? '학사 및 기숙사 ' : '학사 ') + kind, requestedAt: o.requestedAt || TODAY + 'T10:00:00', effectiveDate: eff,
     dinner: '중단', docSubmitted: false, reason: '가짜 퇴실' };
   if (o.type === '임시') Object.assign(mv, { returnDate: '2027-05-20', reason: '가짜 입원' });
   const now = w.env.nowIso ? w.env.nowIso() : null;

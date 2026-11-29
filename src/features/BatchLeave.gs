@@ -181,6 +181,7 @@ function saveBatchLeave(input, expect) {
     });
     bulkAppend_('status_changes', rows, user.email);
     if (patches.length) bulkUpdateRecords_('status_changes', patches, user.email);
+    crqCloseLeaveSafe_(user.email);   // 결정 105: 일괄 퇴실 때도 열린 상담 신청을 닫는다
     return { ok: true, batchId: ex.b, count: c.plan.plans.length, skipped: c.plan.skipped.length, lead: v.rec.grade + '학년 ' + c.plan.plans.length + '명 일괄 퇴실' };
   });
 }
