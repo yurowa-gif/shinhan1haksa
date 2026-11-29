@@ -97,6 +97,10 @@ test('T12 흐름: 프로필 → 이수 계획 → 상담 신청·확정 → 상�
   // 옛 담당(T)은 지난 기간(2026 2학기) 담당이라 첫 줄은 통과하지만 이번 기간 기록은 하나도 없다(결정 104)
   const old = textOf([call(T, 'getCareerStudent', sid), call(T, 'getCoursePlanStudent', sid), call(T, 'getCounselRequestsOfStudent', sid), call(T, 'getCounselNotes', sid), call(T, 'getInquiryStudent', sid)]);
   assert.deepStrictEqual([X.interests, X.pub, X.memo, X.content, X.agreement, X.fb, X.iqPub, X.iqPriv].filter((m) => old.includes(m)), [], '⑥ 옛 담당은 이번 기간 기록을 못 봄');
+  const oldTl = call(T, 'getStudentTimeline', sid), tlJson = JSON.stringify(oldTl);
+  assert.ok(oldTl.viewer.kind === 'former' && oldTl.groups.length > 0 && oldTl.groups.every((g) => g.termId !== term.id) && oldTl.summary === null, '⑥ 옛 담당 타임라인은 자기 기간 묶음만');
+  assert.deepStrictEqual(Object.values(X).filter((m) => tlJson.includes(m)), [], '⑥ 옛 담당 타임라인에 이번 기간 글 없음');
+  assert.ok(call(T2, 'getStudentTimeline', sid).groups.some((g) => g.termId === term.id), '⑥ 새 담당 타임라인에는 이번 기간 묶음');
   env.expectDenied(T, 'feedback.write', 'addCareerFeedback', sid, env.rows('career_profiles').find((r) => r.student_id === sid && Number(r.version) === v).id, '가짜');
   env.expectDenied(T, 'plan.confirm', 'confirmCoursePlan', sid, []);
   assert.ok(textOf(call(ST, 'getCareerStudent', sid)).includes(X.fb) && !parentSees().includes(X.fb), '⑥ 피드백은 학생에게만(결정 91)');
