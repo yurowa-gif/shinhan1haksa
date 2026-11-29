@@ -39,7 +39,8 @@
         // 이름을 누르면 그 학생의 특이사항 기록(학생별 목록)으로 간다
         ul.appendChild(el('li', {}, [
           el('a', { href: d.appUrl + '?page=exceptions&tab=list&student=' + encodeURIComponent(s.id), text: s.name }),
-          el('span', { class: 'muted' }, [s.number + '번 ', outN[s.id] ? UI.statusPill(outN[s.id] >= 2 ? 'out2' : 'out1') : null, per[s.id] ? UI.statusPill('requested', '요청 ' + per[s.id]) : null])
+          el('span', { class: 'muted' }, [s.number + '번 ', outN[s.id] ? UI.statusPill(outN[s.id] >= 2 ? 'out2' : 'out1') : null, per[s.id] ? UI.statusPill('requested', '요청 ' + per[s.id]) : null]),
+          el('a', { class: 'btn secondary row-btn', style: 'flex:0 0 auto', href: d.appUrl + '?page=timeline&student=' + encodeURIComponent(s.id), text: '타임라인' })   // 새 카드 없이 줄 끝 단추 하나(C53)
         ]));
       });
       listBox.appendChild(ul);

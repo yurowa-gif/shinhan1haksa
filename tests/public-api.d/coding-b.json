@@ -255,6 +255,14 @@
     "enterTimetableForStudent": {
       "use": "화면",
       "guard": "requirePermission_"
+    },
+    "getStudentTimeline": {
+      "use": "화면",
+      "guard": "requirePermission_"
+    },
+    "getTimelineRoster": {
+      "use": "화면",
+      "guard": "requirePermission_"
     }
   }
 }
