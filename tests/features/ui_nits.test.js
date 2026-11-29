@@ -174,6 +174,24 @@ test('C49-B(R24b 뒤): 저장 전 확인 시트가 합의 사항 글을 그대�
   assert.ok(/n\.agreement_to_parent === undefined/.test(m) && /\(true\|y\|yes\|1\|예\)/.test(m), '체크 칸은 응답의 공개 상태(TRUE·FALSE)로');
 });
 
+test('C52 탐구 기록 화면(정적): 학생 목록(AI 제안 꼬리표·진행 적기·부모님께 보이기 shareCheck)·올리기(이름 다름 확인)·관리자 정리 확인 시트·학부모 카드는 있을 때만', () => {
+  const ui = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'ui', f), 'utf8');
+  const s = ui('screen_inquiry.html');
+  assert.ok(/'AI 제안'/.test(s) && /탐구발견 앱에서 받은 주제는 AI가 제안한 것입니다\. 선생님과 이야기해 보고 진행해 주세요\./.test(s), '출처 꼬리표와 위 안내');
+  assert.ok(/UI\.shareCheck\(\{/.test(s) && /confirmOff: true/.test(s) && /이 기록을 부모님께 보이기/.test(s) && !/UI\.confirmSheet/.test(s), '공통 shareCheck, 끄기 확인은 부품이');
+  assert.ok(/if \(canWrite\) \{[\s\S]*?진행 적기/.test(s) && /d\.canWrite/.test(s) && /학사를 나간 뒤에는 고칠 수 없습니다/.test(s), '학사를 나간 뒤에는 쓰기 칸을 그리지 않는다');
+  assert.ok(/http:\/\/ 또는 https:\/\/ 로 시작하는 주소만 됩니다\./.test(s) && /아직 올린 탐구 기록이 없습니다/.test(s), '링크 도움말·빈 상태');
+  assert.ok(/내 기록이 맞습니다/.test(s) && /맞다고 표시하면 담당 선생님 화면에 "이름 다름"이 함께 나옵니다/.test(s) && /state\.confirmed/.test(s), '이름 다름 확인');
+  assert.ok(/12 \* 1024 \* 1024/.test(s) && /이 파일의 기록은 이미 모두 올라와 있습니다\. 올릴 것이 없습니다\./.test(s), '12MB·이미 다 있음');
+  assert.ok(!/file_id|name_mismatch/.test(s), '학생 화면은 원본 id·이름 다름 표시를 쓰지 않는다');
+  const c = ui('screen_inquirycleanup.html');
+  assert.ok(/원본 파일 정리/.test(c) && /Drive 휴지통으로 옮깁니다\. 휴지통에서 30일 뒤 완전히 지워집니다\. 더 빨리 지우려면 Drive 휴지통을 비워 주세요\./.test(c) && !/되돌릴 수 없습니다/.test(c) && /휴지통으로 옮겼습니다/.test(c) && /kind: 'danger'/.test(c) && /지금 정리할 탐구 원본 파일이 없습니다/.test(c), '관리자 정리: 확인 시트(휴지통 30일, 사실대로)·빨간 버튼·빈 상태');
+  assert.ok(/min-height: var\(--tap\)/.test(c) && /width: 28px; height: 28px/.test(c) && /min-height: var\(--tap\)/.test(s) && /width: 28px; height: 28px/.test(s), '체크 칸 48px 줄·28px 칸(정리·내 기록이 맞습니다)');
+  assert.ok(/올리는 중…/.test(s) && /…외 /.test(s) && /state\.drafts/.test(s) && /Nav\.bind/.test(s) && /UI\.rowLink\(\{ href: r\.result_link, target: '_blank'/.test(s) && /UI\.formatDateKo|formatDateKo\(s\.leaveDate, true\)/.test(c), '올리는 중·외 n건·쓰던 글 지킴·뒤로 가기·결과물 링크·정리 날짜에 연도');
+  assert.ok(/if \(iq\.length\)/.test(ui('Portal.html')) && /탐구 주제는 AI가 제안한 것으로, 자녀가 골라 진행하고 있습니다\./.test(ui('Portal.html')), '학부모 카드는 있을 때만');
+  assert.ok(/page=inquiry'/.test(ui('home_student.html')) && /page=inquirycleanup/.test(ui('home_admin.html')), '홈 링크');
+});
+
 test('상담일지 참고 프로필 요약: 고른 버전의 진로 희망·목표 진학 두 줄 + [진로 프로필 열기], 기존 getCareerStudent를 쓴다(새 서버 함수 없음), 버전을 바꾸면 다시 그린다', () => {
   const c = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'ui', 'screen_counsel.html'), 'utf8');
   assert.ok(/call\('getCareerStudent', data\.student\.id, Number\(v\)\)/.test(c), '기존 서버 함수');
