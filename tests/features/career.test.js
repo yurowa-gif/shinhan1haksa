@@ -223,3 +223,15 @@ test('R24b 확인: 학부모 응답에는 공개 항목 + 낸 날(submittedAt)�
   });
   assert.ok(!('feedback' in env.call(PA, 'getCareerStudent', sid, 0)));
 });
+
+test('결정 105: 퇴실한 학생의 진로 프로필 피드백은 취소할 수 없다(락 안 s6CanWrite_ feedback.cancel), 화면에도 [취소 처리] 단추 자리가 없다(canFeedback false)', () => {
+  const env = newEnv(), sid = me(env).id, last = profs(env, sid).pop();
+  env.call(T1, 'addCareerFeedback', sid, last.id, '가짜 피드백 105');
+  const row = env.rows('feedback').find((f) => f.content === '가짜 피드백 105');
+  env.asOwner((c) => c.appendRecord_('status_changes', { student_id: sid, item: '학사', value: '퇴실', effective_date: '2027-04-19', effective_date_auto: '2027-04-19',
+    requested_at: '2027-04-19T08:00:00', reason: '시험', memo: '', source: 'F6', status: '유효', doc_submitted: 'FALSE', linked_change_id: '', cancel_reason: '' }, OWNER));
+  const r = env.call(T1, 'cancelCareerFeedback', row.id, '잘못 썼습니다');
+  assert.strictEqual(r.ok, false); assert.ok(/학사생이 아닌 학생의 기록/.test(r.errors[0]));
+  assert.strictEqual(env.rows('feedback').find((f) => f.id === row.id).status, '유효', '취소되지 않는다');
+  assert.strictEqual(env.call(T1, 'getCareerStudent', sid, 0).canFeedback, false);
+});

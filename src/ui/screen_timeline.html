@@ -86,6 +86,7 @@
         if (it.kind === 'profile') return appHref('page=career&student=' + id);
         if (it.kind === 'plan') return appHref('page=plan&student=' + id);
         if (it.kind === 'note') return appHref('page=counsel&student=' + id);
+        if (it.kind === 'inquiry' || it.kind === 'upload') return appHref('page=inquirystudent&student=' + id);
         if (it.kind === 'request' && (d.viewer.kind === 'assigned' || d.viewer.kind === 'admin')) return appHref('page=requests');
         return '';
       };

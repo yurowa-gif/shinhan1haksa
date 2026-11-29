@@ -124,7 +124,7 @@
       var semKey = function (o) { return o.grade + '|' + o.semester; };
       var keyOf = function (g, s2, grp, c) { return [g, s2, grp, c].join('|'); };
       r.semesters.forEach(function (s2) { s2.rows.forEach(function (p) { if (!p.dropped) { chosen[keyOf(p.grade, p.semester, p.choice_group, p.course)] = true; orig[keyOf(p.grade, p.semester, p.choice_group, p.course)] = true; } }); });
-      box.appendChild(el('div', { class: 'notice info', style: 'word-break:keep-all', text: '선택군마다 정해진 수까지 고를 수 있습니다. 덜 고른 채로 저장해도 됩니다(나중에 이어서). 학기를 바꿔도 고른 것은 그대로이고, 저장은 한 번에 모두 됩니다.' }));
+      box.appendChild(el('div', { class: 'notice info', style: 'word-break:keep-all', text: '선택군마다 정해진 수까지 고를 수 있습니다. 덜 고른 채로 저장해도 됩니다(나중에 이어서). 학기를 바꿔도 고른 것은 그대로이고, 저장은 한 번에 모두 됩니다. ●는 바꾼 것이 있는 학기입니다.' }));
       box.appendChild(tabs); box.appendChild(errBox); box.appendChild(semBox);
       // 학기마다 바꾼 것이 있는지(저장 전 표시): 처음 저장된 선택과 지금 선택이 다른 학기
       function changedIn(o) {
@@ -186,7 +186,7 @@
       }
       function leave() {
         if (!dirty()) { Nav.back(function () { load(); }); return; }
-        UI.confirmSheet({ title: '돌아가기', message: '저장하지 않은 바뀐 곳이 있습니다. 돌아가면 사라집니다.', confirmText: '돌아가기', cancelText: '계속 고르기', danger: true, onconfirm: function () { Nav.back(function () { load(); }); } });
+        UI.confirmSheet({ title: '돌아가기', message: '저장하지 않은 바뀐 곳이 있습니다. 돌아가면 사라집니다.', confirmText: '버리고 나가기', cancelText: '계속 고르기', danger: true, onconfirm: function () { Nav.back(function () { load(); }); } });
       }
       bar = UI.actionBar([{ text: '저장', kind: 'primary', onclick: function () {
         clear(errBox);

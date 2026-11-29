@@ -127,10 +127,11 @@ function getCounselRequestList() {
     var v = crqView_(r, viewer);
     if (!v) return;
     v.student = crqStudentView_(s);
-    v.canDecide = viewer.role === 'assigned';   // 버튼을 그릴지만 알린다(처리할 때 서버가 다시 판정)
+    var active = crqActive_(d.changes, s.id, d.today);   // 결정 105: 오늘 입실이 아니면(퇴실·임시 퇴실) 닫히기 전에도 처리 단추·열린 건수에 넣지 않는다
+    v.canDecide = viewer.role === 'assigned' && active;   // 버튼을 그릴지만 알린다(처리할 때 서버가 다시 판정)
     v._at = String(r.created_at);
     v._first = v.status === '확정' ? ruleStr_(v.decided_date) : (v.wishDates || []).slice().sort()[0] || '';
-    if (v.status === '신청') open++;
+    if (v.status === '신청' && active) open++;
     out.push(v);
   });
   var rank = { '신청': 0, '확정': 1 };
@@ -144,6 +145,24 @@ function getCounselRequestList() {
   return { ok: true, today: d.today, open: open, requests: out };
 }
 
+/**
+ * 퇴실로 닫을 열린 신청을 닫는다(결정 105, 사유 '퇴실'). 퇴실을 저장하는 곳(락 안)과 밤 작업이 부른다. 규칙은 counselRequestsToClose_(오늘 입실이 아닌 학생만 —
+ * 적용일이 앞날이면 그날이 되어야 닫힌다). 한 건씩 updateRecord_로 쓴다(audit_log에 건마다 update가 남고, 시스템이 닫은 것도 actorEmail로 남는다). 닫은 수를 돌려준다.
+ */
+function crqCloseForLeave_(actorEmail) {
+  invalidate_('counsel', CRQ_SHEET); invalidate_('db', 'status_changes');
+  var open = readAll_(CRQ_SHEET, 'counsel').filter(function (r) { return COUNSEL_REQ_OPEN.indexOf(ruleStr_(r.status)) >= 0; });
+  if (!open.length) return 0;
+  var plan = counselRequestsToClose_(open, readAll_('status_changes'), today_());
+  plan.forEach(function (p) { updateRecord_(CRQ_SHEET, p.id, p.patch, actorEmail || 'system', 'counsel'); });
+  return plan.length;
+}
+
+/** 퇴실 저장 락 안에서 부른다: 신청 닫기가 실패해도 퇴실 저장은 되돌리지 않는다(밤 작업이 다시 닫는다) */
+function crqCloseLeaveSafe_(actorEmail) {
+  try { return crqCloseForLeave_(actorEmail); } catch (e) { console.warn('퇴실 상담 신청 닫기 실패(밤 작업이 다시 닫음): ' + e.message); return 0; }
+}
+
 /** 담당교사 홈 카드(getHomeData 훅, 숫자만 — 이름·메모 없음). 날짜를 아직 안 정한 신청 수, 확정(상담 전·후) 수, 가장 빠른 희망 날짜 */
 function crqHomeInfo_(user, role) {
   if (role !== 'hall_teacher' && role !== 'admin') return null;
@@ -153,9 +172,9 @@ function crqHomeInfo_(user, role) {
   readAll_('enrollments').forEach(function (e) {
     if (e.term_id === term.id && (role === 'admin' || normalizeEmail_(e.teacher_email) === user.email)) mine[e.student_id] = true;
   });
-  var open = 0, fixed = 0, earliest = '';
+  var open = 0, fixed = 0, earliest = '', changes = readAll_('status_changes'), today = today_();
   readAll_(CRQ_SHEET, 'counsel').forEach(function (r) {
-    if (!mine[ruleStr_(r.student_id)]) return;
+    if (!mine[ruleStr_(r.student_id)] || !crqActive_(changes, ruleStr_(r.student_id), today)) return;   // 결정 105: 오늘 입실이 아닌 학생은 세지 않는다
     var st = ruleStr_(r.status);
     if (st === '신청') {
       open++;
@@ -217,6 +236,8 @@ function cancelCounselRequest(requestId, reason) {
     var d = crqLoad_();
     var own = crqOwnRequest_(requestId, user);
     if (own.error) return { ok: false, stale: true, errors: crqErrors_([own.error]) };
+    var w = s6CanWrite_({ role: 'student', isSelf: true }, 'request.cancel', { active: crqActive_(d.changes, ruleStr_(own.row.student_id), d.today) });   // 결정 105: 퇴실한 학생은 취소도 못 한다
+    if (!w.ok) return { ok: false, stale: false, errors: crqErrors_([w.reason]) };
     var n = counselRequestNext_(own.row, 'cancel', { role: 'student', isSelf: true }, { reason: reason }, d.today);
     if (n.errors.length) return { ok: false, stale: true, errors: crqErrors_(n.errors) };
     updateRecord_(CRQ_SHEET, own.row.id, n.patch, user.email, 'counsel');

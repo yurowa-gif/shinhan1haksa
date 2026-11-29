@@ -8,7 +8,7 @@
  * 응답에는 s6Visible_ + s6Pick_가 돌려준 칸만 담는다. 신원은 portalWho_ 한 곳.
  * ASSUMPTION: 학생의 입학년도 = (그 운영 기간이 속한 학년도) - 학년 + 1. 학년도는 3월에 시작한다(기간 시작일이 1~2월이면 전 해). FakeStage6도 같은 식.
  * ASSUMPTION: 이수 계획 피드백은 학생 단위 한 칸이다. 쓸 때의 살아 있는 과목 줄 하나를 target_id로 남기고, 보일 때는 줄이 취소돼도 그 학생의 이수 계획 피드백을 모두 보인다.
- * ASSUMPTION(선생님께 확인 중): 지난 학기 과목을 학생이 고칠 수 있는가 — 지금은 학기에 상관없이 고칠 수 있다(saveCoursePlan은 학기를 가리지 않는다). 정해지면 coursePlanCheck_ 앞에서 막는다.
+ * 결정 107: 지난 학기 과목도 학생이 학기에 상관없이 적고 고칠 수 있다(2·3학년에 학사에 들어온 학생이 이미 들은 과목을 적을 수 있게). saveCoursePlan은 학기를 가리지 않는다. 확정된 과목을 바꾸면 그 줄은 다시 '계획'.
  * ASSUMPTION: 선택군이 비어 있는 과목(필수)은 고르는 것이 아니라 화면에 '꼭 듣는 과목'으로만 알리고 course_plans에 쓰지 않는다.
  */
 
@@ -202,7 +202,7 @@ function setCoursePlanPublish(planId, show) {
     var d = cpLoad_();
     var row = d.plans.filter(function (p) { return p.id === String(planId); })[0];
     if (!row || row.student_id !== sid || ruleStr_(row.status) === '취소') return cpFail_('과목 줄을 찾을 수 없습니다. 화면을 새로 불러와 주세요.');
-    var w = s6CanWrite_({ role: 'student', isSelf: true }, 'plan.edit', { active: carActive_(d, sid, today_()) });
+    var w = s6CanWrite_({ role: 'student', isSelf: true }, 'plan.publish', { active: carActive_(d, sid, today_()) });   // 결정 105: 퇴실한 학생은 공개 켜고 끄기도 막는다
     if (!w.ok) return cpFail_(w.reason);
     var next = show === true || show === 'TRUE' ? 'TRUE' : 'FALSE', was = s6True_(row.show_to_parent);
     if (was !== (next === 'TRUE')) updateRecord_('course_plans', row.id, { show_to_parent: next }, user.email);
