@@ -30,10 +30,11 @@ function tlfBase_(user, student, nowTermId) {
  * 출결 요약 원료: 이 학생이 등록된 기간마다 → 이번 기간은 달마다, 지난 기간은 기간 전체 한 묶음 [{termId, month|'', totals}].
  * 칸 계산은 출결 결과 정리(Results.gs)와 같다(resLoad_·resCell_·attResultTotals_). 입실 중인 운영한 날만 센다. 실패하면 그 기간은 건너뛴다(출결 줄만 빠진다).
  */
-function tlfAttendance_(user, student, termsOf, enrollments, nowTermId, today) {
+function tlfAttendance_(user, student, termsOf, enrollments, nowTermId, today, visibleIds) {
   var out = [];
   termsOf.forEach(function (t) {
     try {
+      if (visibleIds && visibleIds.indexOf(t.id) < 0) return;   // 보는 사람에게 안 보이는 기간은 계산하지 않는다(기간마다 출석 시트를 읽으므로)
       if (!t.start_date || t.start_date > today) return;
       var to = t.end_date < today ? t.end_date : today;
       var ctx = resLoad_(user, t.start_date, to, { maxDays: 400 });
@@ -55,6 +56,14 @@ function tlfAttendance_(user, student, termsOf, enrollments, nowTermId, today) {
   return out;
 }
 
+/** 그 기간이 이 접속자에게 보이는가(규칙과 같은 판정: 기간마다 s6RoleForRow_ → s6Visible_ 'timeline', 담임은 이번 기간만). 출결 계산을 보이는 기간으로 줄이는 데만 쓴다 */
+function tlfTermVisible_(enrollments, email, sid, termId, base) {
+  var v = s6RoleForRow_(enrollments, email, sid, termId, base);
+  if (v.role !== 'assigned' && base.adminToo) v = { role: 'admin', isSelf: false, isChild: false };
+  if (v.role === 'homeroom' && termId !== base.nowTermId) return false;
+  return s6Visible_(v, 'timeline', {}).length > 0;
+}
+
 /**
  * 한 학생의 타임라인(timeline.view — 지금 담당·전 담당·담임·관리자). 응답은 보는 사람에 맞게 규칙이 거른 것.
  * → {ok, student:{id,name,grade,classNo,number}, active(지금 학사 입실), viewer:{kind:'assigned'|'former'|'homeroom'|'admin', nowTeacher, nowTermName, firstTermName, formerTerms:[이름]},
@@ -74,27 +83,31 @@ function getStudentTimeline(studentId) {
   terms.forEach(function (t) { violations = violations.concat(mine(vioViolations_(t))); });
   var enrolledTerms = terms.filter(function (t) { return enr.some(function (e) { return e.term_id === t.id && e.student_id === sid; }); });
   var profiles = mine(tlfRead_('career_profiles')), inquiries = mine(tlfRead_('inquiry_records'));
+  var visibleIds = enrolledTerms.filter(function (t) { return tlfTermVisible_(enr, user.email, sid, t.id, base); }).map(function (t) { return t.id; });
   var sources = {
     profiles: profiles, plans: mine(tlfRead_('course_plans')), inquiries: inquiries, feedback: mine(tlfRead_('feedback')),
     requests: mine(tlfRead_('counsel_requests', 'counsel')), notes: mine(tlfRead_('counsel_notes', 'counsel')), violations: violations,
-    attendance: tlfAttendance_(user, student, enrolledTerms, enr, nowId, today)
+    attendance: tlfAttendance_(user, student, enrolledTerms, enr, nowId, today, visibleIds)
   };
   var view = s6TimelineView_(sources, sid, { terms: terms, enrollments: enr, base: base, email: user.email, names: names });
   var nowGroup = view.groups.filter(function (g) { return g.now; })[0];
   var kind = nowGroup ? (nowGroup.role === 'assigned' ? 'assigned' : nowGroup.role === 'admin' ? 'admin' : 'homeroom') : 'former';
   var nowEnr = enr.filter(function (e) { return e.term_id === nowId && e.student_id === sid; })[0];
   var firstTerm = enrolledTerms.slice().sort(function (a, b) { return a.start_date < b.start_date ? -1 : 1; })[0];
+  // 머리 요약은 보이는 기간의 기록만으로 센다(전 담당·담임이 못 보는 기간의 숫자가 새지 않게). 전 담당에게는 요약 자체를 주지 않는다(시안: '읽기 전용'만)
   var live = function (r) { return ruleStr_(r.status) !== '취소'; };
+  var shownIds = view.groups.map(function (g) { return g.termId; });
   var outOpts = typeof vioOutOpts_ === 'function' ? vioOutOpts_() : null;
   var outN = 0;
-  violations.forEach(function (v) { if (ruleRowLive_(v) && v.term_id === nowId) outN += outOpts ? outWeight_(v, outOpts) : 1; });
-  var versions = profiles.filter(live).map(function (r) { return Number(r.version) || 0; });
+  violations.forEach(function (v) { if (ruleRowLive_(v) && v.term_id === nowId && shownIds.indexOf(nowId) >= 0) outN += outOpts ? outWeight_(v, outOpts) : 1; });
+  var versions = profiles.filter(function (r) { return live(r) && shownIds.indexOf(ruleStr_(r.term_id)) >= 0; }).map(function (r) { return Number(r.version) || 0; });
+  var inqN = inquiries.filter(function (r) { return live(r) && shownIds.indexOf(ruleStr_(r.term_id)) >= 0; }).length;
   var shown = view.groups.map(function (g) { return g.termName; });
   return { ok: true, student: { id: student.id, name: student.name, grade: +student.grade, classNo: student.class_no, number: student.number },
     active: statusOn_(changes, sid, '학사', today) === '입실',
     viewer: { kind: kind, nowTeacher: nowEnr ? names[normalizeEmail_(nowEnr.teacher_email)] || '' : '', nowTermName: now ? now.name : '', firstTermName: firstTerm ? firstTerm.name : '',
       formerTerms: kind === 'former' ? shown : [] },
-    summary: { out: outN, profileVersion: versions.length ? Math.max.apply(null, versions) : 0, inquiry: inquiries.filter(live).length },
+    summary: kind === 'former' ? null : { out: outN, profileVersion: versions.length ? Math.max.apply(null, versions) : 0, inquiry: inqN },
     groups: view.groups, chips: view.chips, empty: view.empty };
 }
 
@@ -121,6 +134,8 @@ function getTimelineRoster() {
   var line = function (s, extra) {
     return Object.assign({ id: s.id, name: s.name, grade: +s.grade, classNo: s.class_no, number: s.number, last: last[s.id] || '', left: statusOn_(changes, s.id, '학사', today) !== '입실' }, extra || {});
   };
+  // 전에 담당한 학생 줄에는 최근 기록 날짜(last)를 넣지 않는다 — 전 기간 기록의 날짜라 전 담당이 볼 수 없는 이번 기간 날짜가 샌다
+  var lineFormer = function (s, extra) { var l = line(s, extra); delete l.last; return l; };
   var sortFn = function (a, b) { return (a.grade - b.grade) || (+a.classNo - +b.classNo) || (+a.number - +b.number); };
   var res = { ok: true, now: [], former: [], all: [] };
   var seen = {};
@@ -136,14 +151,19 @@ function getTimelineRoster() {
       if (mineNow[id]) return;
       seen[id] = true;
       var cur = enr.filter(function (e) { return e.term_id === nowId && e.student_id === id; })[0];
-      res.former.push(line(byId[id], { termName: pastBy[id].name, nowTeacher: cur ? names[normalizeEmail_(cur.teacher_email)] || '' : '' }));
+      res.former.push(lineFormer(byId[id], { termName: pastBy[id].name, nowTeacher: cur ? names[normalizeEmail_(cur.teacher_email)] || '' : '' }));
     });
   }
   if (hasRole_(user, 'admin') || hasRole_(user, 'homeroom')) {
     enr.forEach(function (e) {
       var s = byId[e.student_id];
       if (e.term_id !== nowId || !s || seen[s.id]) return;
-      if (hasRole_(user, 'admin') || sameClass_(user.homeroomClass, s.grade, s.class_no)) { seen[s.id] = true; res.all.push(line(s)); }
+      if (hasRole_(user, 'admin') || sameClass_(user.homeroomClass, s.grade, s.class_no)) {
+        seen[s.id] = true;
+        var l = line(s);
+        if (!hasRole_(user, 'admin')) delete l.last;   // 담임은 이번 기간만 본다 — 전 기간 기록 날짜(last)를 주지 않는다
+        res.all.push(l);
+      }
     });
   }
   ['now', 'former', 'all'].forEach(function (k) { res[k].sort(sortFn); });

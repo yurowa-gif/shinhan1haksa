@@ -29,7 +29,7 @@
         var tags = [UI.statusPill('mute', 'AI 제안' + (r.source ? ' · ' + r.source : '')), UI.statusPill(r.progress === '완료' ? 'confirmed' : r.progress === '진행 중' ? 'requested' : 'mute', r.progress)];
         if (yes(r.liked)) tags.push(UI.statusPill('mute', '관심 표시'));
         if (yes(r.show_to_parent)) tags.push(UI.statusPill('mute', '학부모에게 보임'));
-        if (yes(r.name_mismatch)) tags.push(UI.statusPill('todo', '이름 다름'));
+        if (yes(r.name_mismatch)) tags.push(UI.statusPill('mute', '이름 다름'));
         var meta = [r.subject, (r.standardsList || []).length ? '성취기준 ' + r.standardsList.length + '개' : '', r.recordedKo].filter(Boolean).join(' · ');
         body.appendChild(el('div', { class: 'card iv-card' }, [
           el('div', { class: 'iv-tags' }, tags), el('div', { class: 'iv-title', text: r.title }),

@@ -35,7 +35,7 @@
     }).catch(function (err) { clear(head); clear(body); showError(head, err); });
 
     function lineOf(s, extra) {
-      var meta = s.grade + '학년 ' + s.classNo + '반 ' + s.number + '번 · ' + (s.last ? '최근 기록 ' + U.formatDateKo(s.last, false) : '기록 없음');
+      var meta = s.grade + '학년 ' + s.classNo + '반 ' + s.number + '번' + (s.last ? ' · 최근 기록 ' + U.formatDateKo(s.last, false) : s.last === '' ? ' · 기록 없음' : '');   // last가 아예 없으면(담임·전 담당에게는 서버가 주지 않는다) 말하지 않는다
       if (extra) meta = extra;
       var open = function () { if (!wideMq.matches) Nav.go('s:' + s.id); openStudent(s.id); };
       return el('div', { class: 'ld-row' }, [
@@ -64,10 +64,12 @@
       var r = state.roster, box = head.querySelector('.tt-list');
       if (!box) return;
       clear(box);
-      if (r.now.length || (!r.former.length && !r.all.length)) box.appendChild(section('지금 담당 학생', r.now, function (s) { return lineOf(s); }));
+      var nowOn = r.now.filter(function (s) { return !s.left; }), nowLeft = r.now.filter(function (s) { return s.left; });   // 학사를 나간 학생은 아래 따로 모은다
+      if (nowOn.length || (!r.former.length && !r.all.length && !nowLeft.length)) box.appendChild(section('지금 담당 학생', nowOn, function (s) { return lineOf(s); }));
       if (r.former.length) box.appendChild(section('전에 담당한 학생', r.former, function (s) {
-        return lineOf(s, s.termName + '에 담당' + (s.nowTeacher ? ' · 지금 담당 ' + s.nowTeacher : '') + ' · 읽기 전용');
+        return lineOf(s, s.termName + '에 담당' + (s.nowTeacher ? ' · 지금 담당 ' + s.nowTeacher : '') + ' · 읽기 전용');   // 최근 기록 날짜는 없다(서버가 주지 않는다)
       }));
+      if (nowLeft.length) box.appendChild(section('학사를 나간 학생', nowLeft, function (s) { return lineOf(s); }));
       if (r.all.length) box.appendChild(section('학사생', r.all, function (s) { return lineOf(s); }));
     }
     function toList() { state.sel = ''; state.tl = null; clear(body); body.appendChild(hint()); wrap.classList.remove('has-detail'); if (state.roster) drawList(); window.scrollTo(0, 0); }
@@ -95,12 +97,12 @@
     function drawDetail() {
       var d = state.tl, v = d.viewer, s = d.student;
       clear(body);
-      var pills = [];
-      if (d.summary.out) pills.push(UI.statusPill(d.summary.out >= 2 ? 'out2' : 'out1'));
-      if (d.summary.profileVersion) pills.push(UI.statusPill('mute', '진로 프로필 ' + d.summary.profileVersion + '번째'));
-      if (d.summary.inquiry) pills.push(UI.statusPill('mute', '탐구 ' + d.summary.inquiry + '건'));
-      if (v.kind === 'former') pills.push(UI.statusPill('todo', '읽기 전용'));
-      if (v.kind === 'homeroom') pills.push(UI.statusPill('todo', '보기만'));
+      var pills = [], sm = d.summary;   // 전 담당에게는 요약이 오지 않는다(서버가 보이는 기간만으로 세고, 전 담당은 주지 않음)
+      if (sm && sm.out) pills.push(UI.statusPill(sm.out >= 2 ? 'out2' : 'out1'));
+      if (sm && sm.profileVersion) pills.push(UI.statusPill('mute', '진로 프로필 ' + sm.profileVersion + '번째'));
+      if (sm && sm.inquiry) pills.push(UI.statusPill('mute', '탐구 ' + sm.inquiry + '건'));
+      if (v.kind === 'former') pills.push(UI.statusPill('mute', '읽기 전용'));
+      if (v.kind === 'homeroom') pills.push(UI.statusPill('mute', '보기만'));
       if (!d.active) pills.push(UI.statusPill('canceled', '학사를 나감'));
       var kids = [el('h2', { text: s.grade + '. ' + s.name }),
         el('div', { class: 'muted', text: s.grade + '학년 ' + s.classNo + '반 ' + s.number + '번' + (v.nowTeacher ? ' · 담당 ' + v.nowTeacher : '') }),

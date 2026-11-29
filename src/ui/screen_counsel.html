@@ -43,7 +43,7 @@
       drawHead();
       Nav.bind(function (k) { if (String(k).indexOf('s:') === 0) openStudent(String(k).slice(2), true); else toList(); });   // 뒤로 가기(C39): 학생 기록 → 학생 목록
       var want = (window.SCREEN_PARAMS || {}).student;
-      if (want && roster.some(function (s) { return s.id === want; })) openStudent(want, true);
+      if (want) openStudent(want, true);   // 목록에 없는 학생(전 담당의 지난 기간 기록 등)도 ?student=로 열면 서버가 허락할 때 보인다. 거부되면 안내가 나온다
     }).catch(function (err) { clear(head); showError(head, err); });
 
     function drawHead() {

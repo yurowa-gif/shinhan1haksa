@@ -209,6 +209,8 @@ test('C53 학생 타임라인 화면(정적): UI.timeline 부품, 전 담당 읽
   assert.ok(/내가 담당/.test(s) && /그때 담당/.test(s) && /이번 기간/.test(s) && /지난 기간/.test(s), '기간 구분 줄');
   assert.ok(!/btn[^']*'[^']*남기기|saveCounselNote|addCareerFeedback/.test(s), '쓰는 단추 없음');
   assert.ok(/page=timeline'/.test(ui('home_hall_teacher.html')) && /page=timeline&student=/.test(ui('home_homeroom.html')) && /text: '타임라인'/.test(ui('home_homeroom.html')) && /page=timeline'/.test(ui('home_admin.html')), '홈 들어가는 길');
+  assert.ok(/tl-chev/.test(c) && /UI\.statusPill\('mute', '읽기 전용'\)/.test(s) && /UI\.statusPill\('mute', '보기만'\)/.test(s) && /nowLeft/.test(s) && /var pills = \[\], sm = d\.summary/.test(s), '누를 수 있는 줄 ›, 읽기 전용·보기만 회색, 나간 학생 따로, 전 담당 요약 없음');
+  assert.ok(/if \(want\) openStudent\(want, true\)/.test(ui('screen_counsel.html')), '상담일지: ?student=는 목록에 없어도 열어 서버가 판정');
   assert.ok(/page=inquirystudent&student=/.test(s) && /getInquiryStudent/.test(ui('screen_inquirystudent.html')) && /읽기 전용입니다/.test(ui('screen_inquirystudent.html')) && !/saveInquiryProgress|setInquiryShare|uploadInquiryFile/.test(ui('screen_inquirystudent.html')), '탐구 줄 → 교사용 읽기 전용 화면(쓰는 호출 없음)');
   assert.ok(/학생 타임라인 열기/.test(ui('screen_requests.html')) && /학생 타임라인 열기/.test(ui('screen_counsel.html')) && /학생 타임라인 열기/.test(ui('screen_career.html')), '다른 화면의 [학생 타임라인 열기]');
 });

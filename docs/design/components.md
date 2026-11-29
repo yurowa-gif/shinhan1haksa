@@ -88,7 +88,7 @@
 `UI.versionNav({index, total, label, sub?, onchange(index)})` → ‹ n번째 기록 · 낸 날 › 한 줄. `index`는 0부터. 첫 기록에서는 ‹, 가장 최근에서는 ›가 꺼진다(`disabled`). 학생·교사 진로 프로필 화면(C50).
 
 ### UI.timeline
-`UI.timeline(items, {href(item)→주소|'', kindLabels?})` → 날짜 칸 + 종류 꼬리표·제목(굵게)·한두 줄 목록(`<ul class="tl">`). `items = [{at:'yyyy-MM-dd…', kind, title, detail, tags:[…]}]`. 같은 날짜가 이어지면 날짜는 한 번만 쓴다. `href`가 주소를 주는 줄은 줄 전체가 링크(48px), 안 주면 글만. `kind` 꼬리표 글은 진로 프로필·이수 계획·상담 신청·상담·탐구·OUT·출결(기본). `tags`는 살구색 꼬리표(예 "이름 다름"). 학생 타임라인(C53) 화면이 쓴다. 기간 구분 줄은 부품이 아니라 그 화면의 `.tl-term`(Styles.html).
+`UI.timeline(items, {href(item)→주소|'', kindLabels?})` → 날짜 칸 + 종류 꼬리표·제목(굵게)·한두 줄 목록(`<ul class="tl">`). `items = [{at:'yyyy-MM-dd…', kind, title, detail, tags:[…]}]`. 같은 날짜가 이어지면 날짜는 한 번만 쓴다. `href`가 주소를 주는 줄은 줄 전체가 링크(48px)이고 끝에 ›가 붙는다, 안 주면 글만(› 없음). `kind` 꼬리표 글은 진로 프로필·이수 계획·상담 신청·상담·탐구·OUT·출결(기본). `tags`는 회색 꼬리표(예 "이름 다름"). 학생 타임라인(C53) 화면이 쓴다. 기간 구분 줄은 부품이 아니라 그 화면의 `.tl-term`(Styles.html).
 
 ## 좌석
 

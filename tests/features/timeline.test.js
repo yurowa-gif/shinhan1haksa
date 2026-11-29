@@ -134,3 +134,28 @@ test('학사를 나간 학생: 담당했던 기간의 교사·관리자만 보�
   const rost = call(x, x.teacher, 'getTimelineRoster');
   assert.strictEqual(rost.now.find((s) => s.id === x.me.id).left, true);
 });
+
+test('누출 없음(전 담당·담임): 이번 기간에만 있는 OUT 수·프로필 버전·탐구 수·기록 날짜가 응답 전체에 없다 · 전 담당에게는 요약 자체가 없다 · former 줄에는 last가 없다', () => {
+  const x = makeEnv();
+  const rules = x.env.rows('violation_rules');
+  const vtab = 'violations_' + x.cur.id.slice(0, 8);
+  x.env.asOwner((c) => {
+    [1, 2].forEach((i) => c.appendRecord_(vtab, { term_id: x.cur.id, student_id: x.me.id, occurred_at: '2027-03-0' + (5 + i) + 'T20:00:00', rule_id: rules[i - 1].id, rule_name: 'ZZ규칙' + i, memo: '가짜', detected_by: x.teacher, entered_by: x.teacher,
+      status: '유효', source: '직접', source_exception_id: '', cancel_reason: '' }, ADMIN));
+    c.appendRecord_('career_profiles', { term_id: x.cur.id, student_id: x.me.id, version: 7, hopes: '[]', targets: '[]', interests: '', strengths: '', concerns: '', parent_fields: '', submitted_at: '2027-03-06T10:00:00', status: '유효', cancel_reason: '' }, ADMIN);
+    c.appendRecord_('inquiry_records', { term_id: x.cur.id, student_id: x.me.id, source_id: 'q', recorded_at: '2027-03-06T10:00:00+09:00', source: 'ChatGPT', standards: '', subject: '수학', title: 'ZZ이번기간탐구', question: '질문', liked: 'FALSE', progress: '진행 중',
+      result_link: '', memo: '', file_id: '', name_mismatch: 'FALSE', show_to_parent: 'FALSE', status: '유효', cancel_reason: '' }, ADMIN);
+  });
+  const f = call(x, T2, 'getStudentTimeline', x.me.id);
+  assert.strictEqual(f.summary, null, '전 담당에게는 요약이 없다');
+  const t = JSON.stringify(f);
+  for (const bad of ['ZZ규칙', '"profileVersion"', '"out":', 'ZZ이번기간탐구', '7번째', '2027-03-0']) assert.ok(!t.includes(bad), '전 담당 응답에 ' + bad + ' 없음');
+  const now = call(x, x.teacher, 'getStudentTimeline', x.me.id);
+  assert.deepStrictEqual([now.summary.out, now.summary.profileVersion, now.summary.inquiry], [2, 7, 1], '지금 담당에게는 요약이 있다');
+  const hr = call(x, HOMEROOM, 'getStudentTimeline', x.me.id);
+  assert.deepStrictEqual([hr.summary.out, hr.summary.profileVersion], [2, 7], '담임은 이번 기간만(이번 기간 값)');
+  const p = call(x, T2, 'getTimelineRoster');
+  assert.ok(p.former.length && p.former.every((s) => !('last' in s)), 'former 줄에 last 없음');
+  assert.ok(call(x, HOMEROOM, 'getTimelineRoster').all.every((s) => !('last' in s)), '담임 줄에도 last 없음(전 기간 날짜)');
+  assert.ok(call(x, ADMIN, 'getTimelineRoster').all.some((s) => 'last' in s), '관리자 줄에는 last');
+});

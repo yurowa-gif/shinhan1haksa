@@ -316,10 +316,11 @@ var UI = {};
       var day = String(it.at || '').slice(0, 10), p = util.ymdParse(day), href = opts.href ? opts.href(it) : '';
       var date = p ? p.m + '월 ' + p.d + '일' : '';
       var showDate = day !== prev; prev = day;
-      var body = [el('div', { class: 'tl-head' }, [UI.statusPill('mute', labels[it.kind] || it.kind)].concat((it.tags || []).map(function (t) { return UI.statusPill('todo', t); }))),
+      var body = [el('div', { class: 'tl-head' }, [UI.statusPill('mute', labels[it.kind] || it.kind)].concat((it.tags || []).map(function (t) { return UI.statusPill('mute', t); }))),
         el('div', { class: 'tl-title', text: it.title })];
       if (it.detail) body.push(el('div', { class: 'tl-detail muted', text: it.detail }));
       var inner = [el('span', { class: 'tl-date', text: showDate ? date : '' }), el('span', { class: 'tl-body' }, body)];
+      if (href) inner.push(el('span', { class: 'tl-chev', 'aria-hidden': 'true', text: '›' }));   // 누를 수 있는 줄 끝 표시(탐구·출결·OUT처럼 못 누르는 줄과 구분)
       return el('li', { class: 'tl-row' }, [href ? el('a', { class: 'tl-link', href: href }, inner) : el('div', { class: 'tl-link' }, inner)]);
     }));
   };
