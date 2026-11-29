@@ -8,6 +8,7 @@
  * 순수 함수(termValidate_ 등)는 tests/features/terms.test.js가 검사한다.
  * 이전 학기 명단 이어받기: RULES의 carryOverEnrollments_(R2)로 초안을 만들어 보여 주고, 관리자가 확인하면 등록(enrollments)을 추가한다.
  * 방학 기간에는 이어받기가 없다(방학에 나올 학생은 명단 올리기로 올린다). 학생·상태 기록은 그대로 두고 등록만 만든다.
+ * career_due(진로 프로필 제출 마감일, 결정 98·101): 관리자가 이 화면에서 넣는다. 비워 두면 마감 없음, 값이 있으면 그 기간(시작일~종료일) 안의 날짜여야 한다. 바꾸면 updateRecord_가 audit_log에 전후 값을 남긴다.
  * ASSUMPTION: 기간이 겹치면 막지 않고 경고만 한다(getCurrentTerm_이 나중에 시작한 기간을 고른다).
  */
 
@@ -50,6 +51,15 @@ function termValidate_(input, terms) {
   if (startOk && endOk && rec.start_date > rec.end_date) {
     add('end_date', '종료일이 시작일보다 앞입니다. 종료일을 시작일 이후로 고쳐 주세요.');
   }
+  if (input.career_due !== undefined) {   // 화면이 보낸 값만 다룬다(안 보내면 기존 값 그대로). 빈칸 = 마감 없음
+    rec.career_due = String(input.career_due || '').trim();
+    if (rec.career_due) {
+      if (!termYmdOk_(rec.career_due)) add('career_due', '진로 프로필 마감일을 날짜로 골라 주세요. 마감이 없으면 비워 두세요.');
+      else if (startOk && endOk && rec.start_date <= rec.end_date && (rec.career_due < rec.start_date || rec.career_due > rec.end_date)) {
+        add('career_due', '진로 프로필 마감일은 이 운영 기간(' + termDateKo_(rec.start_date) + ' ~ ' + termDateKo_(rec.end_date) + ') 안의 날짜여야 합니다. 날짜를 고치거나 비워 두세요.');
+      }
+    }
+  }
 
   var others = terms.filter(function (t) { return String(t.id) !== id; });
   if (rec.name && others.some(function (t) { return String(t.name).trim() === rec.name; })) {
@@ -76,13 +86,13 @@ function termSort_(terms) {
 /** 화면에 내보내는 모양(_row 같은 내부 값은 뺀다) */
 /** 그 기간 행의 '화면이 최신인가' 표(수정 저장 때 input.token으로 보낸다) */
 function termToken_(t) {
-  return [t.id, t.updated_at || '', t.name, t.type, t.start_date, t.end_date, t.memo || ''].join('|');
+  return [t.id, t.updated_at || '', t.name, t.type, t.start_date, t.end_date, t.memo || '', t.career_due || ''].join('|');
 }
 
 function termView_(t, currentId) {
   return {
     id: t.id, token: termToken_(t), name: t.name, type: t.type, start_date: t.start_date, end_date: t.end_date,
-    memo: t.memo || '', isCurrent: !!currentId && t.id === currentId
+    memo: t.memo || '', career_due: t.career_due || '', isCurrent: !!currentId && t.id === currentId
   };
 }
 
