@@ -179,10 +179,12 @@ function s6RoleForRow_(enrollments, email, studentId, termId, base) {
 }
 
 /**
- * 쓰기 가능 여부(누가 무엇을 새로 쓰거나 고치나). 결정 16·97.
- * action 'profile.submit'|'profile.publish'|'plan.edit'|'plan.confirm'|'inquiry.upload'|'inquiry.progress'|'inquiry.publish'|
- *        'feedback.write'|'request.create'|'request.cancel'|'request.process'|'note.write'|'note.publish'
- * ctx = {active}: 그 학생이 지금 학사생인지(학사 입실). 학사생이 아니게 된 뒤에는 누구도 새로 쓰거나 고치지 못한다(결정 97).
+ * 쓰기 가능 여부(누가 무엇을 새로 쓰거나 고치거나 취소하나). 결정 16·97·105.
+ * action 'profile.submit'|'profile.publish'|'plan.edit'|'plan.publish'|'plan.confirm'|'inquiry.upload'|'inquiry.progress'|'inquiry.publish'|
+ *        'feedback.write'|'feedback.cancel'|'request.create'|'request.cancel'|'request.process'|'note.write'|'note.revise'|'note.cancel'|'note.publish'
+ * ctx = {active}: 그 학생이 오늘 학사 입실인지(임시 퇴실 포함 퇴실이면 false — 기록의 날짜가 아니라 오늘로 본다).
+ *   학사 입실이 아니면 누구도 새로 쓰거나 고치거나 취소하지 못한다 — 학생의 공개 켜기·끄기도(결정 105).
+ *   대상이 아닌 것: 2OUT 학부모 면담 기록(퇴실 확정 전에 쓴다, OUT 흐름은 이 함수를 타지 않는다)·관리자의 탐구 원본 정리(결정 100).
  * → {ok, reason}. 담임·다른 교사는 쓰지 않는다(보기만).
  */
 function s6CanWrite_(viewer, action, ctx) {
@@ -190,12 +192,12 @@ function s6CanWrite_(viewer, action, ctx) {
   var who = {
     'profile.submit': ['student'], 'profile.publish': ['student'], 'plan.edit': ['student'], 'plan.confirm': ['assigned'],
     'inquiry.upload': ['student'], 'inquiry.progress': ['student'], 'inquiry.publish': ['student'],
-    'feedback.write': ['assigned'], 'request.create': ['student'], 'request.cancel': ['student'],
-    'request.process': ['assigned', 'admin'], 'note.write': ['assigned'], 'note.publish': ['student']
+    'plan.publish': ['student'], 'feedback.write': ['assigned'], 'feedback.cancel': ['assigned'], 'request.create': ['student'], 'request.cancel': ['student'],
+    'request.process': ['assigned', 'admin'], 'note.write': ['assigned'], 'note.revise': ['assigned'], 'note.cancel': ['assigned'], 'note.publish': ['student']
   }[a];
   if (!who) return { ok: false, reason: '할 수 없는 일입니다.' };
   if (who.indexOf(role) < 0 || (role === 'student' && !v.isSelf)) return { ok: false, reason: '이 일을 할 권한이 없습니다. 담당 선생님께 알려 주세요.' };
-  if (!(ctx || {}).active) return { ok: false, reason: '학사생이 아닌 학생의 기록은 새로 쓰거나 고칠 수 없습니다. 지난 기록은 계속 볼 수 있습니다.' };
+  if (!(ctx || {}).active) return { ok: false, reason: '학사생이 아닌 학생의 기록은 새로 쓰거나 고치거나 취소할 수 없습니다. 지난 기록은 계속 볼 수 있습니다.' };
   return { ok: true, reason: '' };
 }
 
