@@ -52,3 +52,23 @@ test('owner(관리자+학사 교사)가 담당인 학생이 퇴실하면 owner�
   assert.strictEqual(x.env.asOwner((c) => c.crqCloseForLeave_(owner)), 0, '두 번째는 닫을 것이 없다');
   assert.deepStrictEqual(call(x, owner, 'getCounselRequestList').requests.filter((q) => q.id === rq.id).map((q) => q.canDecide), [false]);
 });
+
+test('밤 작업: 닫기가 실패해도 백업은 돌고 실패가 audit_log에 남는다 · 닫은 건수도 남는다', () => {
+  const x = makeEnv();
+  const rq = call(x, STUDENT, 'submitCounselRequest', { dates: ['2027-03-12'], topic: '진로', memo: '' });
+  x.leave();
+  const a0 = x.env.rows('audit_log').length;
+  const res = x.env.asOwner((c) => c.nightlyBackup());
+  assert.ok(res && res.date, '백업은 돈다');
+  const log = x.env.rows('audit_log').slice(a0);
+  assert.ok(log.some((l) => l.action === 'leave:close' && /1건 닫음/.test(JSON.stringify(l))), JSON.stringify(log.map((l) => l.action)));
+  assert.strictEqual(x.env.rows('counsel_requests', 'counsel').find((q) => q.id === rq.id).status, '취소');
+  // 닫기 실패: 신청 시트 쓰기가 던지게 한다
+  const y = makeEnv();
+  call(y, STUDENT, 'submitCounselRequest', { dates: ['2027-03-12'], topic: '진로', memo: '' });
+  y.leave();
+  const b0 = y.env.rows('audit_log').length;
+  const res2 = y.env.asOwner((c) => { const real = c.crqCloseForLeave_; c.crqCloseForLeave_ = () => { throw new Error('닫기 시험 오류'); }; try { return c.nightlyBackup(); } finally { c.crqCloseForLeave_ = real; } });
+  assert.ok(res2 && res2.date, '닫기가 실패해도 백업은 돈다');
+  assert.ok(y.env.rows('audit_log').slice(b0).some((l) => l.action === 'leave:close-failed'), '실패가 audit_log에');
+});
