@@ -61,7 +61,7 @@ test('밤 작업: 닫기가 실패해도 백업은 돌고 실패가 audit_log에
   const res = x.env.asOwner((c) => c.nightlyBackup());
   assert.ok(res && res.date, '백업은 돈다');
   const log = x.env.rows('audit_log').slice(a0);
-  assert.ok(log.some((l) => l.action === 'leave:close' && /1건 닫음/.test(JSON.stringify(l))), JSON.stringify(log.map((l) => l.action)));
+  assert.ok(log.some((l) => l.action === 'leave:close' && /1건 닫음/.test(JSON.stringify(l)) && JSON.stringify(l).includes(rq.id)), '밤 작업도 닫은 신청 id를 남긴다: ' + JSON.stringify(log.map((l) => l.action)));
   assert.strictEqual(x.env.rows('counsel_requests', 'counsel').find((q) => q.id === rq.id).status, '취소');
   // 닫기 실패: 신청 시트 쓰기가 던지게 한다
   const y = makeEnv();
@@ -81,9 +81,12 @@ test('감사 기록: 상담 신청 반려·취소 사유와 상담 취소 사유
   const r2 = call(x, STUDENT, 'submitCounselRequest', { dates: ['2027-03-13'], topic: '학습', memo: '' });
   assert.strictEqual(call(x, STUDENT, 'cancelCounselRequest', r2.id, CAN).ok, true);
   const n = call(x, teacher, 'saveCounselNote', note(x));
-  assert.strictEqual(call(x, teacher, 'cancelCounselNote', n.id, NOTE).ok, true);
+  const REV = 'ZZ-고치기사유-표식';
+  const rv = call(x, teacher, 'reviseCounselNote', n.id, Object.assign(note(x), { content: 'ZZ-고친내용' }), REV);
+  assert.strictEqual(rv.ok, true, JSON.stringify(rv));
+  assert.strictEqual(call(x, teacher, 'cancelCounselNote', rv.id, NOTE).ok, true);
   const audit = JSON.stringify(x.env.rows('audit_log'));
-  for (const m of [REJ, CAN, NOTE]) assert.ok(!audit.includes(m), 'audit_log에 ' + m + ' 없음');
+  for (const m of [REJ, CAN, NOTE, REV]) assert.ok(!audit.includes(m), 'audit_log에 ' + m + ' 없음');
   assert.ok(audit.includes('(내용 생략, ' + REJ.length + '자)') && audit.includes('(내용 생략, ' + NOTE.length + '자)'), '글자 수만');
   assert.ok(x.env.rows('counsel_requests', 'counsel').some((q) => q.cancel_reason === REJ), '시트 행의 사유는 그대로');
   // 퇴실 저장 락 안에서 닫을 때도 leave:close 한 줄(건수만)
@@ -93,5 +96,7 @@ test('감사 기록: 상담 신청 반려·취소 사유와 상담 취소 사유
   x.env.asOwner((c) => c.crqCloseLeaveSafe_(teacher));
   const lines = x.env.rows('audit_log').slice(a0).filter((l) => l.action === 'leave:close');
   assert.strictEqual(lines.length, 1);
-  assert.ok(/1건 닫음/.test(JSON.stringify(lines[0])) && !JSON.stringify(lines[0]).includes(r3.id), '건수만, 신청 내용·id 없음');
+  assert.ok(/1건 닫음/.test(JSON.stringify(lines[0])) && JSON.stringify(lines[0]).includes(r3.id) && !/희망|주제|진로/.test(JSON.stringify(lines[0].detail)), '건수 + 닫은 신청 id, 신청 내용(날짜·주제)은 없음');
+  assert.strictEqual(x.env.asOwner((c) => c.crqCloseLeaveSafe_(teacher)), 0);
+  assert.strictEqual(x.env.rows('audit_log').slice(a0).filter((l) => l.action === 'leave:close').length, 1, '닫은 것이 0건이면 줄을 남기지 않는다');
 });
