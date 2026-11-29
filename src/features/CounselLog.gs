@@ -263,6 +263,8 @@ function saveCounselNote(input) {
     var d = cnlLoad_();
     var sid = String((input && input.studentId) || '');
     if (!findById_('students', sid)) return err('studentId', '학생을 찾을 수 없습니다.');
+    var wr = cnlWriteGate_('note.write', sid, d.today);   // 결정 105: 퇴실한 학생의 상담은 새로 쓰지 못한다
+    if (!wr.ok) return err('studentId', wr.reason);
     var v = cnlValidate_(input, { today: d.today, types: cnlTypes_() });
     if (v.errors.length) return { ok: false, errors: v.errors };
     var bad = cnlEnrollError_(sid, v.rec.date, d.terms, d.enrollments);
@@ -282,11 +284,16 @@ function saveCounselNote(input) {
   });
 }
 
+/** 그 학생이 오늘 학사 입실인가로 쓰기를 판정한다(s6CanWrite_, 결정 97·105). action = 'note.write'|'note.revise'|'note.cancel'. 2OUT 면담 경로는 이 문을 거치지 않는다 → {ok, reason} */
+function cnlWriteGate_(action, studentId, today) {
+  return s6CanWrite_({ role: 'assigned', isSelf: false }, action, { active: statusOn_(readAll_('status_changes'), studentId, '학사', today) === '입실' });
+}
+
 /**
  * 쓴 담당교사 본인의 상담을 확인하고(아니면 거부 기록) 그 학생이 아직 담당인지 counsel.save로 다시 판정한다. 락 안에서 부른다.
  * → {error} | {note, user}
  */
-function cnlOwnNote_(noteId, user) {
+function cnlOwnNote_(noteId, user, action) {
   var note = cnlFindNote_(noteId);
   if (!note) return { error: '상담 기록을 찾을 수 없습니다. 새로 불러온 뒤 다시 해 주세요.' };
   if (String(note.type).trim() === CNS_TYPE_OUT2) return { error: "'2OUT 학부모 면담'은 OUT 화면의 [퇴실 대상]에서만 취소합니다." };
@@ -295,6 +302,8 @@ function cnlOwnNote_(noteId, user) {
     throw new Error(DENIED_MESSAGE);
   }
   requirePermission_('counsel.save', { studentId: note.student_id });   // 지금도 그 학생의 담당교사여야 한다
+  var wr = cnlWriteGate_(action, ruleStr_(note.student_id), today_());   // 결정 105: 퇴실한 학생의 상담은 고치기·취소도 못 한다
+  if (!wr.ok) return { error: wr.reason };
   if (!ruleRowLive_(note)) return { error: '이미 취소된 상담입니다. 새로 불러온 뒤 다시 해 주세요.' };
   return { note: note };
 }
@@ -312,7 +321,7 @@ function cancelCounselNote(noteId, reason) {
   if (bad) return { ok: false, errors: [{ field: 'reason', message: bad }] };
   return withLock_(function () {
     cnlLoad_();
-    var o = cnlOwnNote_(noteId, user);
+    var o = cnlOwnNote_(noteId, user, 'note.cancel');
     if (o.error) return { ok: false, errors: [{ field: 'noteId', message: o.error }] };
     updateRecord_('counsel_notes', o.note.id, { status: '취소', cancel_reason: String(reason).trim() }, user.email, 'counsel');
     return { ok: true };
@@ -330,7 +339,7 @@ function reviseCounselNote(noteId, input, reason) {
   if (bad) return { ok: false, errors: [{ field: 'reason', message: bad }] };
   return withLock_(function () {
     var d = cnlLoad_();
-    var o = cnlOwnNote_(noteId, user);
+    var o = cnlOwnNote_(noteId, user, 'note.revise');
     if (o.error) return { ok: false, errors: [{ field: 'noteId', message: o.error }] };
     var sid = ruleStr_(o.note.student_id);
     var v = cnlValidate_(input, { today: d.today, types: cnlTypes_() });
