@@ -58,3 +58,10 @@
 
 ## 탐구 기록 — R26 #314 (C52에서)
 - [ ] **탐구발견 실제 내보내기 파일과 대조:** `InquiryRules.gs`는 내보내기 명세 없이 가정한 모양(`records[]`의 `id·createdAt·source·standards·subject·title·question·events`)으로 읽는다(선생님 답: "상관없음" — 지금 가정 그대로). 탐구발견에서 가짜 학생으로 내보낸 파일을 받으면 `inquiryRecordOf_` 한 곳만 맞추고, `tests/fixtures/discovery/fake-export.json`을 그 파일 모양으로 바꾼다.
+
+## 6단계 — 결정 105·106 뒤 할 일 (T12 #340·#343, D 검토 #342)
+- [ ] **퇴실 뒤 쓰기 전부 막기(결정 105):** `saveCounselNote`·`reviseCounselNote`·`cancelCounselNote`(CounselLog.gs), `cancelCounselRequest`(CounselRequest.gs), `cancelCareerFeedback`(Career.gs)이 '오늘 학사 입실'을 보지 않는다. 규칙 `s6CanWrite_`를 거치게 하고 T12 결정 97 시험에 줄을 더한다.
+- [ ] **열린 상담 신청 자동 취소(결정 105):** 학사 퇴실을 저장할 때(적용일이 오늘 이전) 같은 락에서 그 학생의 '신청'·'확정'을 `취소`(사유 '퇴실')로. 적용일이 앞날이면 밤 작업이 닫는다. 교사 홈 숫자(`crqHomeInfo_`)와 목록 단추(`getCounselRequestList`의 canDecide)는 '오늘 입실'로 거른다.
+- [ ] **이수 계획 새 줄 공개 꺼짐(결정 106):** `coursePlanDiff_`의 '계획 전체로 이어받기' 가정을 뺀다(R29). C51 기능 시험에 '켜진 줄이 있어도 새 줄은 학부모 응답에 없다'.
+- [ ] **지난 학기 이수 계획을 학생이 고칠 수 있는가:** 정해지지 않았다(지금은 고칠 수 있고, 확정이 계획으로 돌아간다). 선생님께 여쭐 것.
+- [ ] **입학년도 계산:** `CoursePlan.gs`는 '학년도 − 학년 + 1'로 가정한다. 유급·복학생은 맞지 않는다 — 실제 명단에 그런 학생이 있으면 학생 명단에 입학년도 칸이 필요하다(시트 구조 변경, 승인 필요).
