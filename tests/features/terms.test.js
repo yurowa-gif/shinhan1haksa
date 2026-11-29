@@ -129,3 +129,50 @@ test('saveTerm: 0100~0999년 날짜(오타 0227-03-02)는 규칙 함수와 같�
   assert.strictEqual(r.ok, false);
   assert.deepStrictEqual(r.errors.map((e) => e.field), ['start_date']);
 });
+
+// ───── 진로 프로필 제출 마감일(career_due, 결정 98·101) ─────
+const { createGasEnv } = require('../helpers/gas-fakes');
+const OWNER = 'owner@example.com', T1 = 'test.teacher@example.com';
+function dueEnv() {
+  const env = createGasEnv({ owner: OWNER, now: '2027-03-20T10:00:00' });
+  env.asOwner((c) => c.setup());
+  env.asOwner((c) => c.seedFakeData());
+  return env;
+}
+const first = (env) => plain(env.call(OWNER, 'listTerms')).terms[0];
+const asInput = (t, extra) => Object.assign({ id: t.id, token: t.token, name: t.name, type: t.type, start_date: t.start_date, end_date: t.end_date, memo: t.memo }, extra);
+
+test('career_due: 기간 안의 날짜는 저장되고 목록에 나온다, 빈칸은 마감 없음으로 지운다, audit_log에 전후 값이 남는다', () => {
+  const env = dueEnv(), t = first(env), due = t.start_date.slice(0, 8) + '28';
+  assert.strictEqual(t.career_due, '' , '처음엔 마감 없음');
+  const r = plain(env.call(OWNER, 'saveTerm', asInput(t, { career_due: due })));
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.strictEqual(env.rows('terms').find((x) => x.id === t.id).career_due, due);
+  assert.strictEqual(first(env).career_due, due);
+  const au = env.rows('audit_log').filter((a) => a.sheet === 'terms' && a.action === 'update').pop();
+  assert.ok(au && /career_due/.test(au.after) && au.after.indexOf(due) >= 0, '바꾼 값이 audit_log에 남는다');
+  const t2 = first(env);
+  assert.strictEqual(plain(env.call(OWNER, 'saveTerm', asInput(t2, { career_due: '' }))).ok, true);
+  assert.strictEqual(env.rows('terms').find((x) => x.id === t.id).career_due, '', '빈칸 = 마감 없음');
+});
+
+test('career_due: 기간 밖·날짜가 아님은 쉬운 말로 거부하고 저장하지 않는다 · 화면이 값을 안 보내면 기존 값 그대로', () => {
+  const env = dueEnv(), t = first(env), due = t.start_date.slice(0, 8) + '28';
+  env.call(OWNER, 'saveTerm', asInput(t, { career_due: due }));
+  const t2 = first(env), before = JSON.stringify(env.rows('terms'));
+  const out = plain(env.call(OWNER, 'saveTerm', asInput(t2, { career_due: '2099-01-01' })));
+  assert.strictEqual(out.ok, false); assert.deepStrictEqual(out.errors.map((e) => e.field), ['career_due']);
+  assert.ok(/운영 기간.*안의 날짜여야 합니다/.test(out.errors[0].message) && /비워 두세요/.test(out.errors[0].message));
+  const bad = plain(env.call(OWNER, 'saveTerm', asInput(t2, { career_due: '2027-02-30' })));
+  assert.strictEqual(bad.ok, false); assert.ok(/날짜로 골라 주세요/.test(bad.errors[0].message));
+  assert.strictEqual(JSON.stringify(env.rows('terms')), before, '거부하면 아무것도 쓰지 않는다');
+  // career_due를 안 보내는 호출(다른 화면·옛 화면)은 마감일을 지우지 않는다
+  assert.strictEqual(plain(env.call(OWNER, 'saveTerm', asInput(first(env), { memo: '메모만' }))).ok, true);
+  assert.strictEqual(env.rows('terms').find((x) => x.id === t.id).career_due, due);
+});
+
+test('career_due: 관리자만 바꾼다(교사는 거부, 쓰기 0건) — 마감일은 학사 교사 홈의 미제출 숫자에 쓰인다', () => {
+  const env = dueEnv(), t = first(env), due = t.start_date.slice(0, 8) + '28';
+  env.expectDenied(T1, 'term.edit', 'saveTerm', asInput(t, { career_due: due }));
+  assert.strictEqual(env.rows('terms').find((x) => x.id === t.id).career_due, '');
+});
