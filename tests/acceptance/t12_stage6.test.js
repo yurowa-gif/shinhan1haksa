@@ -319,8 +319,13 @@ test('T12 결정 97·104 전 담당: 지난 기간 담당은 그 기간 기록�
   assert.ok(tp.versions.some((v) => v.version === Number(p.oldProfile.version)) && tp.feedback.some((f) => f.id === p.oldFeedback.id), '지금 담당: 지난 버전·피드백');
   assert.ok(tr.requests.some((r) => r.id === p.oldRequest.id && r.memo === OLD.request), '지금 담당: 지난 신청(메모 포함)');
   assert.ok(w.call(T, 'getCounselNotes', sid).notes.some((n) => n.content === OLD.note), '지금 담당: 지난 상담');
-  // 상담일지(counsel.view)는 #332에서 pastAssigned를 받지 않아 전 담당은 첫 줄에서 막힌다 — 결정 97 문구와 다를 수 있어 총괄에게 물음(지금 동작을 적어 둠)
-  w.env.expectDenied(PREV, 'counsel.view', 'getCounselNotes', sid);
+  // 상담일지(counsel.view, #346): 전 담당은 첫 줄을 통과해 자기 기간 상담만 보고(이번 기간 상담 글 없음), 쓰기·고치기·취소는 거부(결정 97·104)
+  const pn = w.call(PREV, 'getCounselNotes', sid);
+  assert.deepStrictEqual(pn.notes.map((n) => n.content), [OLD.note], '전 담당은 자기 기간 상담 1건만');
+  assert.deepStrictEqual(colsOf(pn.notes[0], NOTE_STAFF_MAP), expectCols(allowed(w, 'note', 'assigned'), NOTE_STAFF_MAP), '칸 = 판정표 assigned ∩ 함수가 내보내는 칸');
+  assert.deepStrictEqual([pn.canWrite, pn.notes[0].canEdit], [false, false]);
+  assert.ok(!textOf(pn).includes(M['note.content']) && !textOf(pn).includes(M['note.agreement']), '이번 기간 상담 글은 전 담당에게 없다');
+  w.env.expectDenied(PREV, 'counsel.save', 'cancelCounselNote', pn.notes[0].id, '가짜 사유');   // 쓴 사람 확인은 통과, 지금 담당 확인에서 막힌다
 });
 
 test('T12 owner(관리자+학사 교사)가 지금 담당인 학생의 상담 신청을 decideCounselRequest로 확정한다(#332) — 이전 담당은 거부', () => {
