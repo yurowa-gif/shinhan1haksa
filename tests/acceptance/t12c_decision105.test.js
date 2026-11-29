@@ -7,6 +7,7 @@
  *  3) 적용일이 앞날인 퇴실: 그날 전에는 신청이 그대로 열려 있고 처리도 된다. 그날이 되면 홈 숫자·단추는 '오늘 입실인가'로 걸러지고, 밤 작업(nightlyBackup과 같은 때) 뒤 닫힌다.
  *  4) 임시 퇴실도 같다(총괄 가정 ①).
  *  5) 2OUT 학부모 면담 기록은 퇴실 확정 전에 쓰는 것이라 그대로 된다.
+ *  6) 이수 계획(C51) 쓰기 — 고르기·부모님께 보이기·확정·피드백 — 도 거부.
  */
 const assert = require('assert');
 const { test } = require('../helpers/harness');
@@ -112,4 +113,23 @@ test('결정 105: 2OUT 학부모 면담 기록은 퇴실 확정 전에 쓰는 �
   const r = w.call(T, 'saveOutMeeting', { studentId: sid, date: TODAY, content: '가짜 2OUT 면담' });
   assert.strictEqual(r.ok, true, JSON.stringify(r).slice(0, 200));
   assert.ok(w.env.rows('counsel_notes', 'counsel').some((n) => n.student_id === sid && n.type === '2OUT 학부모 면담' && n.status === '유효'));
+});
+
+test('결정 105: 퇴실 뒤 이수 계획 쓰기(고르기·부모님께 보이기·확정·피드백)도 모두 퇴실 문구로 거부되고 시트는 그대로다', () => {
+  const w = world(), sid = w.A.id;
+  const live = w.env.rows('course_plans').filter((r) => r.student_id === sid && r.status !== '취소');
+  assert.ok(live.length >= 2, '가짜 데이터에 이수 계획 줄이 있다');
+  leaveOn(w);
+  const snap = () => JSON.stringify([w.env.rows('course_plans'), w.env.rows('feedback')]);
+  const before = snap();
+  const tries = [
+    [A_EMAIL, 'saveCoursePlan', [{ grade: live[0].grade, semester: live[0].semester, choice_group: live[0].choice_group, course: live[0].course }]],
+    [A_EMAIL, 'setCoursePlanPublish', live[0].id, live[0].show_to_parent !== 'TRUE'],
+    [T, 'confirmCoursePlan', sid, []],
+    [T, 'addPlanFeedback', sid, '가짜 퇴실 뒤 이수 피드백']
+  ];
+  const got = tries.map(([who, fn, ...a]) => { const r = w.call(who, fn, ...a); return fn + ' ' + (r.ok === false && WHY.test(JSON.stringify(r.errors)) ? '거부' : JSON.stringify(r).slice(0, 120)); });
+  assert.deepStrictEqual(got, tries.map(([, fn]) => fn + ' 거부'));
+  assert.strictEqual(snap(), before);
+  assert.deepStrictEqual([w.call(A_EMAIL, 'getCoursePlanStudent', sid).canWrite, w.call(T, 'getCoursePlanStudent', sid).canConfirm], [false, false], '단추도 꺼짐');
 });
