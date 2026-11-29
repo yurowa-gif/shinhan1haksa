@@ -60,9 +60,11 @@
 - [ ] **탐구발견 실제 내보내기 파일과 대조:** `InquiryRules.gs`는 내보내기 명세 없이 가정한 모양(`records[]`의 `id·createdAt·source·standards·subject·title·question·events`)으로 읽는다(선생님 답: "상관없음" — 지금 가정 그대로). 탐구발견에서 가짜 학생으로 내보낸 파일을 받으면 `inquiryRecordOf_` 한 곳만 맞추고, `tests/fixtures/discovery/fake-export.json`을 그 파일 모양으로 바꾼다.
 
 ## 6단계 — 결정 105·106 뒤 할 일 (T12 #340·#343, D 검토 #342)
-- [ ] **퇴실 뒤 쓰기 전부 막기(결정 105):** `saveCounselNote`·`reviseCounselNote`·`cancelCounselNote`(CounselLog.gs), `cancelCounselRequest`(CounselRequest.gs), `cancelCareerFeedback`(Career.gs)이 '오늘 학사 입실'을 보지 않는다. 규칙 `s6CanWrite_`를 거치게 하고 T12 결정 97 시험에 줄을 더한다.
-- [ ] **열린 상담 신청 자동 취소(결정 105):** 학사 퇴실을 저장할 때(적용일이 오늘 이전) 같은 락에서 그 학생의 '신청'·'확정'을 `취소`(사유 '퇴실')로. 적용일이 앞날이면 밤 작업이 닫는다. 교사 홈 숫자(`crqHomeInfo_`)와 목록 단추(`getCounselRequestList`의 canDecide)는 '오늘 입실'로 거른다.
+- [x] **퇴실 뒤 쓰기 전부 막기(결정 105, R30 #351·#353·#355에서 끝):** `saveCounselNote`·`reviseCounselNote`·`cancelCounselNote`(CounselLog.gs), `cancelCounselRequest`(CounselRequest.gs), `cancelCareerFeedback`(Career.gs)이 '오늘 학사 입실'을 보지 않는다. 규칙 `s6CanWrite_`를 거치게 하고 T12 결정 97 시험에 줄을 더한다.
+- [x] **열린 상담 신청 자동 취소(결정 105, #355·#373에서 끝):** 학사 퇴실을 저장할 때(적용일이 오늘 이전) 같은 락에서 그 학생의 '신청'·'확정'을 `취소`(사유 '퇴실')로. 적용일이 앞날이면 밤 작업이 닫는다. 교사 홈 숫자(`crqHomeInfo_`)와 목록 단추(`getCounselRequestList`의 canDecide)는 '오늘 입실'로 거른다.
 - [x] **이수 계획 새 줄 공개 꺼짐(결정 106, R29 #348·C51 #341에서 끝):** `coursePlanDiff_`의 '계획 전체로 이어받기' 가정을 뺀다(R29). C51 기능 시험에 '켜진 줄이 있어도 새 줄은 학부모 응답에 없다'.
 - [x] **지난 학기 이수 계획을 학생이 고칠 수 있는가:** 결정 107 — 지금처럼 모두 고칠 수 있다. `CoursePlan.gs`의 ASSUMPTION 주석만 결정 번호로 바꾸면 된다.
 - [ ] **입학년도 계산:** `CoursePlan.gs`는 '학년도 − 학년 + 1'로 가정한다. 유급·복학생은 맞지 않는다 — 실제 명단에 그런 학생이 있으면 학생 명단에 입학년도 칸이 필요하다(시트 구조 변경, 승인 필요).
 - [x] **cancelCareerFeedback의 퇴실 확인이 두 번:** #353(carViewer_로 판정)과 #355(역할을 박아 넣음)가 같은 확인을 넣었다. #355가 넣은 줄을 지운다(C53 PR에서).
+- [ ] **배포해야만 확인되는 6단계 것:** 실제 휴대폰의 파일 고르는 창과 12MB 가까운 탐구 파일, 탐구발견 실제 내보내기 파일, 밤 작업 트리거가 퇴실 신청을 닫는지, Drive 휴지통으로 간 원본 파일, 타임라인이 실제 자료(기간 여러 개·출석 시트)에서 느리지 않은지 — `docs/plan/stage6-checklist.md`로 확인.
+- [ ] **설정을 고치는 화면이 없다:** `counsel.types` 같은 설정 값을 관리자가 화면에서 고칠 수 없어 체크리스트 0-2가 '설정 시트의 한 칸을 직접'이다. 시범 운영 전에 설정 화면(관리자만, audit_log)을 만들지 정할 것.
