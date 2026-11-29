@@ -120,7 +120,7 @@ function getCounselNotes(studentId) {
   var enrolled = term ? enr.filter(function (e) { return e.term_id === term.id && e.student_id === sid; })[0] : null;
   var one = cnlOne_(student);
   one.teacher = enrolled ? (names[normalizeEmail_(enrolled.teacher_email)] || '') : '';   // 담당교사 이름(화면 머리줄)
-  var res = { student: one, canWrite: mine, types: cnlTypes_(), notes: notes, profiles: [], fixedRequest: null };
+  var res = { student: one, canWrite: mine, former: !!term && crqViewer_(user, student, term.id, enr).role === 'none', types: cnlTypes_(), notes: notes, profiles: [], fixedRequest: null };
   if (mine) {   // 쓰는 담당교사에게만: 참고할 수 있는 진로 프로필 버전(번호·낸 날)과, 날짜가 정해진 상담 신청(일지로 이을 수 있는 것)
     try {
       res.profiles = readAll_('career_profiles').filter(function (r) { return ruleStr_(r.student_id) === sid && ruleRowLive_(r); })
@@ -179,7 +179,7 @@ function getCounselRoster() {
   });
   list.sort(function (a, b) { return String(a.student_no).localeCompare(String(b.student_no)); });
   return { ok: true, students: list.map(function (s) {
-    return { id: s.id, grade: +s.grade, classNo: s.class_no, number: s.number, name: s.name, count: count[s.id] || 0, lastDate: last[s.id] || '' };
+    return { id: s.id, grade: +s.grade, classNo: s.class_no, number: s.number, name: s.name, count: count[s.id] || 0, lastDate: last[s.id] || '', former: crqViewer_(user, s, term.id, enr).role === 'none' };
   }) };
 }
 

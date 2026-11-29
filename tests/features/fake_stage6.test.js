@@ -22,9 +22,9 @@ const snap = (env) => JSON.stringify(all(env));
 test('seedFakeStage6: 새 탭 6개를 채우고(줄 수 고정), 두 번 실행해도 +0·그대로', () => {
   const env = seededEnv();
   const out = env.asOwner((c) => c.seedFakeStage6());
-  assert.strictEqual(out, '가짜 6단계 데이터: terms.career_due 2027-03-31, career_profiles +10, course_plans +6, inquiry_records +6, feedback +4, counsel_requests +5, counsel_notes +3');
+  assert.strictEqual(out, '가짜 6단계 데이터: terms.career_due 2027-03-31, career_profiles +11, course_plans +6, inquiry_records +7, feedback +4, counsel_requests +6, counsel_notes +4, 지난 기간 담당 1명');
   const first = snap(env);
-  assert.strictEqual(env.asOwner((c) => c.seedFakeStage6()), '가짜 6단계 데이터: career_profiles +0, course_plans +0, inquiry_records +0, feedback +0, counsel_requests +0, counsel_notes +0');
+  assert.strictEqual(env.asOwner((c) => c.seedFakeStage6()), '가짜 6단계 데이터: career_profiles +0, course_plans +0, inquiry_records +0, feedback +0, counsel_requests +0, counsel_notes +0, 지난 기간 담당 1명');
   assert.strictEqual(snap(env), first);
   assert.strictEqual(env.rows('terms').find((t) => t.name === '2027 1학기').career_due, '2027-03-31');
 });
@@ -43,7 +43,7 @@ test('진로 프로필: 0번 3버전(공개가 바뀜), 1번 공개 거둠, 취�
   assert.ok(of(5)[0].submitted_at > '2027-03-31T23:59:59', '마감 뒤 제출');
   assert.strictEqual(of(6).length, 0, '6번 이후는 미제출');
   rows.forEach((r) => {
-    assert.ok(r.term_id === term.id && /^\d+$/.test(r.version) && r.submitted_at);
+    assert.ok((r.term_id === term.id || r.submitted_at < '2027') && /^\d+$/.test(r.version) && r.submitted_at);   // 7번의 지난 기간 프로필 1건만 지난 기간
     assert.ok(JSON.parse(r.hopes).length >= 1 && JSON.parse(r.hopes)[0].rank === 1 && JSON.parse(r.targets)[0].university.startsWith('가짜'));
     r.parent_fields.split(';').filter(Boolean).forEach((f) => assert.ok(['hopes', 'targets', 'interests', 'strengths', 'concerns'].includes(f), f));
   });
@@ -80,7 +80,7 @@ test('상담 신청·상담일지: 상태 5가지, 열린 신청(신청·확정)
   assert.ok(n && n.request_id === done.id && n.student_id === done.student_id, '완료 신청 ↔ 상담일지');
   assert.ok(req.filter((r) => ['반려', '취소'].includes(r.status)).every((r) => r.cancel_reason), '반려·취소는 사유');
   assert.ok(req.find((r) => r.status === '확정').decided_date && req.find((r) => r.status === '신청').decided_date === '');
-  assert.deepStrictEqual(notes.map((x) => x.agreement_to_parent).sort(), ['FALSE', 'FALSE', 'TRUE']);
+  assert.deepStrictEqual(notes.map((x) => x.agreement_to_parent).sort(), ['FALSE', 'FALSE', 'FALSE', 'TRUE']);
   assert.ok(notes.some((x) => x.agreement && x.agreement_to_parent === 'TRUE') && notes.some((x) => x.agreement && x.agreement_to_parent === 'FALSE') && notes.some((x) => !x.agreement));
   assert.ok(notes.every((x) => x.content.startsWith('가짜 ') && ['TRUE', 'FALSE'].includes(x.show_to_parent)) && notes.some((x) => x.profile_version) && notes.some((x) => x.target === '학부모'));
 });
@@ -109,4 +109,24 @@ test('seedFakeStage6 보호: stage1 없이·실제 학생이 섞인 DB에서는 
   e2.asOwner((c) => c.updateRecord_('students', id, { memo: '실제 학생' }, OWNER));
   assert.throws(() => e2.asOwner((c) => c.seedFakeStage6()), /가짜 학생.*만 있는 DB/);
   assert.strictEqual(e2.rows('career_profiles').length, 0);
+});
+
+test('지난 기간 학생(7번): 전 담당 교사에게 지난 기간의 프로필·상담·신청·탐구 줄이 실제로 보이고 날짜가 지난 기간이다(전 담당 화면 사진·기기 검사용)', () => {
+  const env = seededEnv();
+  env.asOwner((c) => c.seedFakeStage6());
+  const term = env.rows('terms').find((t) => t.name === '2027 1학기'), past = env.rows('terms').find((t) => /^2026 2학기/.test(t.name));
+  const students = env.rows('students').sort((a, b) => String(a.student_no).localeCompare(String(b.student_no)));
+  const enrolled = students.filter((s) => env.rows('enrollments').some((e) => e.term_id === term.id && e.student_id === s.id));
+  const s7 = enrolled[7];
+  const pastTeacher = env.rows('enrollments').find((e) => e.term_id === past.id && e.student_id === s7.id).teacher_email;
+  const nowTeacher = env.rows('enrollments').find((e) => e.term_id === term.id && e.student_id === s7.id).teacher_email;
+  assert.notStrictEqual(pastTeacher, nowTeacher, '지난 기간 담당은 지금 담당이 아니다');
+  const r = JSON.parse(JSON.stringify(env.call(pastTeacher, 'getStudentTimeline', s7.id)));
+  assert.strictEqual(r.viewer.kind, 'former');
+  assert.deepStrictEqual(r.groups.map((g) => g.termName), [past.name]);
+  const items = r.groups[0].items;
+  assert.deepStrictEqual([...new Set(items.map((i) => i.kind))].sort(), ['inquiry', 'note', 'profile', 'request', 'upload']);
+  assert.ok(items.every((i) => i.at < '2027'), '모두 지난 기간 날짜: ' + items.map((i) => i.at).join());
+  assert.ok(items.find((i) => i.kind === 'upload').tags.includes('이름 다름'));
+  assert.strictEqual(items.find((i) => i.kind === 'request').at.slice(0, 10), '2026-11-10');
 });

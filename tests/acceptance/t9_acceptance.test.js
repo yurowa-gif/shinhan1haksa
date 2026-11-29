@@ -124,7 +124,7 @@ test('T9 유출: 허용된 응답 어디에도 전화·상담 내용·OUT 메모
   const hr = env.rows('users').find((u) => u.email === HOMEROOM).homeroom_class.split('-').map(Number);
   assert.ok(roster(HOMEROOM).every((s) => s.grade === hr[0] && Number(s.classNo) === hr[1]), '담임 = 자기 반');
   assert.strictEqual(roster(ADMIN).length, p.enr.length, '관리자 = 전체');
-  assert.deepStrictEqual(Object.keys(roster(p.hallA)[0]).sort(), ['classNo', 'count', 'grade', 'id', 'lastDate', 'name', 'number']);
+  assert.deepStrictEqual(Object.keys(roster(p.hallA)[0]).sort(), ['classNo', 'count', 'former', 'grade', 'id', 'lastDate', 'name', 'number']);
   assert.strictEqual(roster(p.hallA).find((s) => s.id === A).count, 1);
 
   // C44 이유 한 줄: 유형·상태로만 — 사유 글은 쓰지 않는다

@@ -65,7 +65,7 @@ function getInquiryStudent(studentId) {
   var term = getCurrentTerm_();
   var now = term ? iqfViewer_(user, student, term.id, d.enrollments) : { role: 'none' };
   var canWrite = now.role === 'student' && s6CanWrite_(now, 'inquiry.upload', { active: iqfActive_(d.changes, sid, d.today) }).ok;
-  return { ok: true, student: iqfStudentView_(student), role: now.role === 'none' ? role : now.role, canWrite: canWrite, today: d.today, progressOptions: INQ_PROGRESS.slice(), rows: rows };
+  return { ok: true, student: iqfStudentView_(student), role: now.role === 'none' ? role : now.role, former: now.role === 'none', canWrite: canWrite, today: d.today, progressOptions: INQ_PROGRESS.slice(), rows: rows };
 }
 
 /* ───────────── 올리기 ───────────── */
