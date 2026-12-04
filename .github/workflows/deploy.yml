@@ -1,0 +1,54 @@
+# GitHub에서 단추 한 번으로 Apps Script에 올린다(README "GitHub에서 배포하기").
+# 자동으로 돌지 않는다: Actions 탭 → "Apps Script 배포" → Run workflow 를 눌렀을 때만(배포는 선생님이 정한다, CLAUDE.md).
+# 필요한 저장소 Secret: CLASPRC_JSON(clasp 로그인 파일 내용), SCRIPT_ID(Apps Script 스크립트 ID), DEPLOYMENT_ID(선택, /exec 배포 ID)
+name: Apps Script 배포
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "/exec 주소에도 새 버전으로 반영(끄면 테스트 주소 /dev에만 반영)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: apps-script-deploy
+
+jobs:
+  deploy:
+    # main만 올린다. 다른 브랜치에서 누르면 아무것도 하지 않는다
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 시험(npm test) — 통과해야 올린다
+        run: npm test
+
+      - name: clasp 준비
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+        run: |
+          test -n "$CLASPRC_JSON" || { echo "::error::저장소 Secret CLASPRC_JSON이 없습니다. README 'GitHub에서 배포하기'를 보세요."; exit 1; }
+          test -n "$SCRIPT_ID" || { echo "::error::저장소 Secret SCRIPT_ID가 없습니다. README 'GitHub에서 배포하기'를 보세요."; exit 1; }
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          printf '{"scriptId":"%s","rootDir":"src"}\n' "$SCRIPT_ID" > .clasp.json
+          npm install -g @google/clasp@3.4.1
+
+      - name: 코드 올리기(clasp push)
+        run: clasp push --force
+
+      - name: /exec 주소에 새 버전 반영
+        if: ${{ inputs.publish }}
+        env:
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+        run: |
+          test -n "$DEPLOYMENT_ID" || { echo "::error::저장소 Secret DEPLOYMENT_ID가 없습니다(배포 관리 화면의 배포 ID). 없으면 편집기에서 배포 → 배포 관리 → 새 버전으로 직접 반영하세요."; exit 1; }
+          clasp update-deployment "$DEPLOYMENT_ID" --description "GitHub 배포 ${GITHUB_SHA::7}"

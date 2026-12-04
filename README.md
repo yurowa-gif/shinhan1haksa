@@ -222,6 +222,28 @@ clasp(코드를 Apps Script로 올려 주는 도구)는 Node.js 위에서 돌아
 
 이렇게 하면 `/exec` 주소는 그대로이고 내용만 바뀝니다. **새 배포**를 다시 누르면 주소가 새로 생기므로, 코드 반영에는 쓰지 않습니다.
 
+### GitHub에서 배포하기(단추 한 번)
+
+터미널 없이 GitHub에서 **Actions → "Apps Script 배포" → Run workflow**를 누르면, GitHub가 `main`의 코드를 시험(`npm test`)한 뒤 Apps Script로 올립니다(`clasp push`). 휴대폰 브라우저에서도 누를 수 있습니다. 스스로 돌지 않고 누를 때만 돕니다.
+
+**처음 한 번 준비(컴퓨터에서).** GitHub가 선생님 대신 올리려면 선생님의 clasp 로그인 정보가 필요합니다.
+
+1. 위 ①~④까지 해서 `clasp login`을 마칩니다(이미 했으면 건너뜁니다).
+2. 로그인 파일을 엽니다. Mac은 `~/.clasprc.json`, Windows는 `C:\Users\(내 이름)\.clasprc.json` 입니다. **이 파일은 내 구글 계정의 Apps Script를 고칠 수 있는 열쇠입니다. 채팅·메일·코드에 붙여 넣지 않습니다.**
+3. GitHub 저장소 → **Settings → Secrets and variables → Actions → New repository secret**에서 아래를 넣습니다.
+
+   | 이름 | 값 | |
+   | --- | --- | --- |
+   | `CLASPRC_JSON` | 2번 파일의 내용 전체 | 필수 |
+   | `SCRIPT_ID` | Apps Script 편집기 → 프로젝트 설정 → **스크립트 ID**(`.clasp.json`의 `scriptId`와 같음) | 필수 |
+   | `DEPLOYMENT_ID` | 편집기 → 배포 → 배포 관리에 보이는 **배포 ID** | 선택. `/exec`까지 한 번에 반영할 때만 |
+
+**누를 때.** Run workflow 창의 체크 칸 "/exec 주소에도 새 버전으로 반영"을 끄면 테스트 주소(`/dev`)에만 반영되고, 켜면 `DEPLOYMENT_ID`의 `/exec` 주소도 새 버전이 됩니다. 실패하면 그 실행을 눌러 빨간 단계의 글을 봅니다(시험 실패면 올리지 않습니다).
+
+**그래도 편집기에서 직접 해야 하는 것.** 새 탭·열이 생기는 변경 뒤의 `setup` 다시 실행, 가짜 자료 넣기(`seedFake…`), `installNightlyBackup`은 GitHub가 대신 하지 않습니다.
+
+**알아 둘 것.** 이 저장소에 쓰기 권한이 있는 사람(과 도구)은 이 배포를 실행할 수 있습니다. 저장소를 다른 사람과 함께 쓰게 되면 `CLASPRC_JSON`을 지우고 다시 정합니다. 구글 로그인이 만료되면(`invalid_grant`) `clasp login`을 다시 하고 `CLASPRC_JSON`을 새 내용으로 바꿉니다.
+
 ### 자주 막히는 곳
 
 - **`User has not enabled the Apps Script API`**(Apps Script API를 사용 설정하지 않음): ①을 다시 확인합니다. 켠 직후라면 몇 분 뒤 다시 `clasp push`.
