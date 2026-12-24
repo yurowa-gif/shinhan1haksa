@@ -107,6 +107,7 @@ function main() {
     ['출석부 미리보기', ATT, 'getAttendanceSheet', ['2027-06-14']], ['출석부 PDF', ATT, 'getAttendanceSheetPdf', ['2027-06-14']],
     ['결과 격자(주, 한 반)', ATT, 'getResultGrid', [{ from: '2027-06-07', to: '2027-06-13' }]], ['결과 격자(월, 전체)', ATT, 'getResultGrid', [{ from: '2027-05-01', to: '2027-05-31', all: true }]],
     ['결과 합계(학기)', ATT, 'getResultTotals', [{ from: TERM1.start, to: '2027-06-14' }]],
+    ['결과 격자(월, 전체) 학사 교사', T, 'getResultGrid', [{ from: '2027-05-01', to: '2027-05-31', all: true }]], ['결과 합계(학기) 학사 교사', T, 'getResultTotals', [{ from: TERM1.start, to: '2027-06-14' }]],
     ['식수 집계', AD, 'getMealCounts', ['2027-06-14']], ['식수 집계 PDF', AD, 'getMealCountsPdf', ['2027-06-14']], ['식수 집계 xlsx', AD, 'getMealCountsXlsx', ['2027-06-14']],
     ['타임라인(학생 1명)', AD, 'getStudentTimeline', [sid]], ['타임라인 학생 고르기', AD, 'getTimelineRoster', []],
     ['포털 홈(학생)', ST, 'getPortalHome', []], ['포털 홈(학부모)', PA, 'getPortalHome', []], ['포털 학생(월)', PA, 'getPortalStudent', [sid, '2027-06']],

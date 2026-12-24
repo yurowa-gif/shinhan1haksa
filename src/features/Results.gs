@@ -114,7 +114,7 @@ function resLoad_(user, from, to, opts) {
   if (r.error) return r;
   var settingRows = readAll_('settings', 'config');
   var students = readAll_('students'), enrollments = readAll_('enrollments');
-  var visible = excVisibleIds_(user, enrollments, students, r.term.id, false);
+  var visible = excVisibleIds_(user, enrollments, students, r.term.id, !!opts.wide);   // 기본은 좁은 쪽(저장·취소·Timeline). 보기만 opts.wide = excViewWide_()로 넓힌다(결정 110)
   var tab = excRows_(r.term).rows;
   var ctx = {
     term: r.term, from: r.from, to: r.to, dates: r.dates, terms: terms, settingRows: settingRows, exSettings: excSettings_(settingRows), shSettings: sheetSettings_(settingRows),
@@ -185,7 +185,7 @@ function resFilter_(list, filter) {
 function getResultGrid(filter) {
   var user = requirePermission_('exception.view');
   filter = filter || {};
-  var ctx = resLoad_(user, filter.from, filter.to);
+  var ctx = resLoad_(user, filter.from, filter.to, { wide: excViewWide_() });
   if (ctx.error) return { ok: false, error: ctx.error };
   var all = resStudents_(ctx), f = resFilter_(all, filter);
   var exBy = resRowsByStudent_(ctx.rows), fixedBy = resRowsByStudent_(ctx.fixed || []);
@@ -216,7 +216,7 @@ function getResultGrid(filter) {
 /** 칸 상세(시트용): 블록·기존 특이사항·결과·고를 수 있는 유형·기본 시간 */
 function getResultCell(studentId, date) {
   var user = requirePermission_('exception.view');
-  var ctx = resLoad_(user, date, date);
+  var ctx = resLoad_(user, date, date, { wide: excViewWide_() });
   if (ctx.error) return { ok: false, error: ctx.error };
   var s = resStudents_(ctx).filter(function (x) { return x.raw.id === String(studentId || ''); })[0];
   if (!s) excDenied_(user, 'exception.view', '범위 밖 학생 ' + String(studentId || ''));
@@ -411,7 +411,7 @@ function cancelResult(input) {
 function getResultTotals(filter) {
   var user = requirePermission_('exception.view');
   filter = filter || {};
-  var ctx = resLoad_(user, filter.from, filter.to, { maxDays: 400 });
+  var ctx = resLoad_(user, filter.from, filter.to, { maxDays: 400, wide: excViewWide_() });
   if (ctx.error) return { ok: false, error: ctx.error };
   var all = resStudents_(ctx), f = resFilter_(all, filter);
   var exBy = resRowsByStudent_(ctx.rows), fixedBy = resRowsByStudent_(ctx.fixed || []);
@@ -439,7 +439,7 @@ function getResultTotals(filter) {
 /** 한 학생의 결과 기록 목록(누적 표에서 학생 줄을 펼칠 때): 날짜·결과·유형·사유·입력자·자동 1OUT 연결 여부 */
 function getResultRecords(studentId, from, to) {
   var user = requirePermission_('exception.view');
-  var ctx = resLoad_(user, from, to, { noFixed: true, maxDays: 400 });
+  var ctx = resLoad_(user, from, to, { noFixed: true, maxDays: 400, wide: excViewWide_() });
   if (ctx.error) return { ok: false, error: ctx.error };
   var s = resStudents_(ctx).filter(function (x) { return x.raw.id === String(studentId || ''); })[0];
   if (!s) excDenied_(user, 'exception.view', '범위 밖 학생 ' + String(studentId || ''));
