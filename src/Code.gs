@@ -121,6 +121,8 @@ function screenParams_(p) {
   if (ROLES.indexOf(String(p.role)) >= 0) out.role = String(p.role);   // 한 화면을 여러 역할이 쓸 때(시간표) 어느 쪽으로 열지
   if (String(p.prefill) === 'out2') out.prefill = 'out2';   // 2OUT 퇴실 확정 뒤 입퇴실 화면 미리 채우기
   if (/^[0-9a-fA-F-]{8,40}$/.test(String(p.student || ''))) out.student = String(p.student);   // 학생 id(UUID 모양만)
+  if (['학기', '방학'].indexOf(String(p.term)) >= 0) out.term = String(p.term);   // 자습 일정의 블록 칸을 어느 기간 유형으로 열지(방학 블록 안내 링크, C59)
+  if (/^[a-z0-9_]{1,20}$/.test(String(p.daytype || ''))) out.daytype = String(p.daytype);   // 요일 유형(mon_thu·fri·sat·sun·holiday…)
   if (/^[0-9a-fA-F-]{8,40}$/.test(String(p.request || ''))) out.request = String(p.request);   // 상담 신청 id(UUID 모양만, 상담일지가 신청에서 넘어올 때)
   return JSON.stringify(out).replace(/</g, '\\u003c');
 }
@@ -216,6 +218,7 @@ function getHomeData(role) {
       };
       base.roleCounts = roleCounts;
       base.exc = excHomeInfo_(user);
+      try { base.vacationGaps = calVacationGaps_(base.today); } catch (e) { console.error('방학 블록 안내: ' + e.message); base.vacationGaps = []; }   // 관리자 홈에만(결정 112, C59). 방학이 멀면 terms만 읽는다
       homeExtra_(base, user, 'admin');
       return base;
 

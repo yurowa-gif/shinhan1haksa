@@ -80,6 +80,12 @@
       ])
     ]));
     root.appendChild(todoCard_(d));   // 오늘 처리할 것(D17): 이미 홈 데이터에 있는 숫자만 모아 맨 위에
+    // 방학 블록 안내(결정 112, C59): 방학이 지금이거나 60일 안인데 방학 블록이 없는 요일이 있으면 한 줄 + 그 화면 링크(방학이 골라진 채 열린다). 카드가 아니라 안내 줄이라 '현황' 접힘에 들어가지 않는다
+    ((d.vacationGaps || []).slice(0, 2)).forEach(function (g) {
+      var first = g.missing && g.missing[0] ? g.missing[0].dayType : '';
+      root.appendChild(el('div', { class: 'notice warn', style: 'word-break:keep-all' }, [el('div', { text: g.text }),
+        UI.rowLink({ href: d.appUrl + '?page=schedule&term=' + encodeURIComponent('방학') + (first ? '&daytype=' + first : ''), text: '자습 일정에서 방학 시간 넣기' })]));
+    });
     var roleStats = el('div', { class: 'stats' });
     Object.keys(d.roleCounts).forEach(function (k) { roleStats.appendChild(statBox(d.roleCounts[k], k)); });
     root.appendChild(el('div', { class: 'card' }, [el('h2', { text: '계정(활성)' }), roleStats]));
