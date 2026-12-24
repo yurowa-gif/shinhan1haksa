@@ -165,3 +165,33 @@ test('퇴실 적용일 한도(dismissUntil): 지금 기간 끝 다음 날까지,
   assert.strictEqual(tooLate.ok, false); assert.ok(tooLate.errors.some((e) => e.field === 'effectiveDate'), JSON.stringify(tooLate));
   assert.strictEqual(mk(x.moved, ADMIN, '2027-08-20T09:30:00', '2027-08-21').ok, true, '빈 날에도 내일은 된다(예전에는 이미 지난 날짜가 한도였다)');
 });
+
+/* ───── C56 후속(Codex 지적 3건, 총괄 확인) ───── */
+
+test('후속 1: 지난 기간 꼬리표(carried·carriedTerm·curCount)는 면담을 못 보는 출결 담당에게도 붙는다 — 면담 칸은 볼 수 있는 사람에게만', () => {
+  const x = makeCarry(3);
+  const row = rowOf(targets(x, ATT), x.other);
+  assert.ok(row, '출결 담당은 방학 명단의 학생 OUT 수는 본다');
+  assert.deepStrictEqual([row.carried, row.carriedTerm && row.carriedTerm.name, row.curCount, row.count], [true, '2027 1학기', 0, 2]);
+  assert.deepStrictEqual([row.state, row.meeting, row.canMeeting, row.canConfirm], [undefined, undefined, undefined, undefined], '면담 칸은 없다');
+  assert.ok(rowOf(targets(x, ADMIN), x.other).state, '관리자는 면담 칸이 있다');
+});
+
+test('후속 3: 방학 명단에 없는 학생의 면담을 지난 담당이 저장한 뒤 getCounselNotes로 읽을 수 있다 — 새 담당이 있으면 옛 담당에게는 안 열리고, 일반 상담일지·연결 없는 면담은 그대로 안 열린다', () => {
+  const x = makeCarry(2);
+  assert.strictEqual(meet(x, T1, x.mine).ok, true);
+  const names = (who, s) => call(x, who, 'getCounselNotes', s.id).notes.map((n) => n.type + ':' + n.date);
+  assert.deepStrictEqual(names(T1, x.mine), ['2OUT 학부모 면담:2027-07-20'], '지난 담당이 방금 쓴 면담을 읽는다');
+  assert.strictEqual(names(ADMIN, x.mine).length, 1);
+  // 일반 상담일지(연결 없음)·연결 OUT이 없는 2OUT형 행은 지난 담당에게 열리지 않는다
+  x.env.asOwner((c) => {
+    c.appendRecord_('counsel_notes', { student_id: x.mine.id, date: '2027-07-20', teacher_email: T1, type: '학습', target: '학생', linked_violation_id: '', content: '가짜 일반', show_to_parent: 'FALSE', status: '유효', cancel_reason: '' }, ADMIN, 'counsel');
+    c.appendRecord_('counsel_notes', { student_id: x.mine.id, date: '2027-07-20', teacher_email: T1, type: '2OUT 학부모 면담', target: '학부모', linked_violation_id: '', content: '가짜 연결 없음', show_to_parent: 'FALSE', status: '유효', cancel_reason: '' }, ADMIN, 'counsel');
+  });
+  assert.deepStrictEqual(names(T1, x.mine), ['2OUT 학부모 면담:2027-07-20'], '연결된 2OUT 면담만 예외');
+  assert.strictEqual(names(ADMIN, x.mine).length, 3);
+  // 담당이 바뀐 학생: 새 담당(T2)은 읽고 옛 담당(T1)은 못 읽는다
+  assert.strictEqual(meet(x, T2, x.moved).ok, true);
+  assert.deepStrictEqual(names(T2, x.moved), ['2OUT 학부모 면담:2027-07-20']);
+  assert.deepStrictEqual(names(T1, x.moved), [], '상담 날짜의 기간(방학)에 담당이 있으면 그 교사가 우선 — 옛 담당에게는 안 열린다');
+});

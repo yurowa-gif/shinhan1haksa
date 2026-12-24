@@ -479,7 +479,9 @@ function listOuts(filter) {
       var id = c.studentId, s = byId[id] || {}, pg = c.co.gates.prev, prev = cctx.tn.prev;
       var prevRows = (cctx.vbt[String(prev.id)] || []).filter(function (v) { return ruleRowLive_(v) && String(v.student_id) === id; }).sort(function (a, b) { return String(a.occurred_at) < String(b.occurred_at) ? 1 : -1; });
       out.summary = out.summary.filter(function (x) { return x.studentId !== id; });   // 두 기간 모두 대상이면 한 줄(지난 기간 먼저) — 새 기간 줄은 이 줄의 curCount로
+      // 지난 기간 꼬리표(carried·carriedTerm·curCount)는 면담을 못 보는 사람에게도 붙는다(이번 기간 2OUT으로 오해하지 않게). 면담 칸(state·meeting 등)만 info에서
       var row = { studentId: id, student: { name: s.name || '', grade: +s.grade, classNo: s.class_no, number: s.number, studentNo: s.student_no }, count: pg.count, label: '퇴실 대상',
+        carried: true, carriedTerm: { id: String(prev.id), name: String(prev.name) }, curCount: c.co.gates.cur ? c.co.gates.cur.count : 0,
         isMine: outMeetingTeacher_(enrollments, id, cctx.tn.cur.id, prev.id).email === user.email, left: false,
         latest: prevRows[0] ? { occurredAt: String(prevRows[0].occurred_at), ruleName: prevRows[0].rule_name, source: prevRows[0].source } : null };
       if (info[id]) Object.assign(row, info[id]);
