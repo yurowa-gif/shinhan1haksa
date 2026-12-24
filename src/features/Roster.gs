@@ -143,7 +143,7 @@ function rosterUserPlan_(people, users, roleCode, memo, ctx) {
       fail('이미 ' + other.map(function (r) { return ROLE_LABELS[r] || r; }).join('·') + ' 역할을 가진 계정이라');
       return;
     }
-    if (!isTruthy_(u.active)) out.warnings.push('비활성 상태인 계정입니다(' + rosterMask_(email) + '). 사용자 목록에서 활성으로 바꾸어 주세요.');
+    if (!isTruthy_(u.active)) out.warnings.push('비활성 상태인 계정입니다(' + rosterMask_(email) + '). 교사 계정 화면의 "학생·학부모 계정 찾기"에서 켜 주세요.');
     if (roles.indexOf(roleCode) < 0) {
       out.update.push({ id: u.id, patch: { roles: roleCode } });
       out.changes.push({ email: rosterMask_(email), before: roles.length ? roles.map(function (r) { return ROLE_LABELS[r] || r; }).join('·') : '(역할 없음)', add: label[roleCode] });

@@ -22,11 +22,33 @@ function statusOn_(changes, studentId, item, ymd) {
   return row ? ruleStr_(row.value) : '';
 }
 
+/**
+ * status_changes 배열 → {'학생 id' + '\u0001' + '항목': [행…](시트 순서)} 묶음. 같은 배열이면 한 번만 만든다(R33, T13 점검 4번:
+ * 부를 때마다 전체를 훑어 180명·1년 치에서 홈·합계·식수가 수 초 걸렸다).
+ * 배열에 보이지 않는 속성으로 붙이고, 배열 길이가 바뀌면(행 추가·push) 다시 만든다. readAll_은 쓰기마다 새 배열을 돌려준다(invalidate_).
+ * 묶음 안의 행은 부를 때마다 학생·항목·상태·적용일을 다시 보므로, 행의 칸을 그 자리에서 바꿔도(취소 등) 결과가 맞다.
+ * ASSUMPTION: 같은 길이로 원소를 바꿔 끼우거나 다른 학생·항목의 행을 그 자리에서 이 학생·항목으로 바꾸는 코드는 없다(src 전체 확인).
+ */
+function statusIndex_(changes) {
+  var arr = changes || [];
+  var idx = arr.__statusIdx;
+  if (idx && idx.n === arr.length) return idx.groups;
+  var groups = {};
+  for (var i = 0; i < arr.length; i++) {
+    var c = arr[i];
+    if (!c) continue;
+    var k = ruleStr_(c.student_id) + '\u0001' + ruleStr_(c.item);
+    (groups[k] = groups[k] || []).push(c);
+  }
+  try { Object.defineProperty(arr, '__statusIdx', { value: { n: arr.length, groups: groups }, configurable: true, writable: true, enumerable: false }); } catch (e) { /* 얼린 배열: 묶음을 붙이지 않고 쓴다 */ }
+  return groups;
+}
+
 /** statusOn_이 고른 행 자체(없으면 null) — 그날 상태를 만든 기록(예: 임시 퇴실인지)을 볼 때. */
 function statusRowOn_(changes, studentId, item, ymd) {
   var sid = ruleStr_(studentId), it = ruleStr_(item);
   var best = null;
-  (changes || []).forEach(function (c, i) {
+  (statusIndex_(changes)[sid + '\u0001' + it] || []).forEach(function (c) {
     if (!c || !ruleRowLive_(c)) return;
     if (ruleStr_(c.student_id) !== sid || ruleStr_(c.item) !== it) return;
     var eff = ruleStr_(c.effective_date);

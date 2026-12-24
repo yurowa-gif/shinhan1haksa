@@ -113,7 +113,7 @@ test('같은 학생·같은 날 미인정 지각 + 미인정 조퇴 = 하루 1OU
   // 반마다 다른 담임(보낼 수 있는 가짜 주소) — 받는 사람 목록이 [담당교사+담임1]·[담당교사+담임2]로 달라도 담당교사는 한 통
   classes.slice(0, 2).forEach((c, i) => {
     const H = 'homeroom' + i + '@fake-school.test';
-    env.asOwner((cx) => { cx.addUser(H, '시험 담임' + i, 'homeroom'); cx.updateRecord_('users', env.rows('users').find((u) => u.email === H).id, { homeroom_class: c }, 'test.admin@example.com'); });
+    env.asOwner((cx) => { cx.addUser(H, '시험 담임' + i, 'homeroom', c); cx.updateRecord_('users', env.rows('users').find((u) => u.email === H).id, { homeroom_class: c }, 'test.admin@example.com'); });
   });
   const outs0 = h.autoOuts().length, mail0 = env.mail.length;
   const cells = [{ studentId: ids[0], date: D, kind: '지각', type: '미인정지각' }, { studentId: ids[0], date: D, kind: '조퇴', type: '미인정조퇴' }]

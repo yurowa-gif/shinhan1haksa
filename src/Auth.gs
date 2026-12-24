@@ -39,6 +39,9 @@ function permissions_() {
     'student.view': { roles: ['admin', 'attendance', 'hall_teacher', 'homeroom', 'student', 'parent'], scope: 'student', wideView: true },
     // 계정 목록 보기(관리자 홈 요약)
     'admin.users.view': { roles: ['admin'] },
+    // 교사 계정 화면(C55, 8단계): 목록·미리 보기·저장은 관리자만(학생·학부모 계정은 명단 올리기). 자기 끄기·마지막 관리자는 서버가 막는다
+    'users.view': { roles: ['admin'] },
+    'users.edit': { roles: ['admin'] },
     // 운영 기간: 교사 계정은 보기, 추가·수정은 관리자만
     'term.view': { roles: ['admin', 'attendance', 'hall_teacher', 'duty_manager', 'homeroom'] },
     'term.edit': { roles: ['admin'] },

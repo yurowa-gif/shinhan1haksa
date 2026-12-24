@@ -89,6 +89,7 @@ function attGridWritable_(term, ymd, today, graceDays)   // (R22) 그 칸에 결
 // src/rules/StatusRules.gs
 function statusOn_(changes, studentId, item, ymd)   // item '학사'|'기숙사'|'조식'|'중식'|'석식' → 값 또는 ''
 function statusRowOn_(changes, studentId, item, ymd)   // (R18) statusOn_이 고른 행 자체 또는 null
+function statusIndex_(changes)                          // (R33) status_changes → {'학생 id\u0001항목': [행…]} 묶음, 같은 배열·같은 길이면 다시 쓴다(배열에 보이지 않는 속성)
 function isTempLeaveRow_(row)                          // (R18, 결정 70·77) 학사 퇴실 + reason '임시 퇴실' + memo '[임시] …'
 function tempLeaveReturnDate_(row)                     // (R18) memo '[임시] return:yyyy-MM-dd'의 날짜 또는 ''
 function tempLeaveOn_(changes, studentId, ymd)          // (R18) ymd 학사 상태를 만든 행이 임시 퇴실이면 {id, leaveDate, returnDate}, 아니면 null
@@ -613,3 +614,9 @@ function userClass_(v)                         // 담임 반 '1 - 03' → '1-3',
 - 알림(경고만 — D28 시안과 같음): 학사 교사를 끄거나 역할을 뺄 때 지금 운영 기간 담당 학생 수(`ctx.counts.assignedStudents` — `enrollments` 지금 기간 · `teacher_email`), 끌 때 오늘 이후 근무표에 이 교사 이름이 있는 날 수(`ctx.counts.dutyLeft`), 유일한 출결 담당·근무표 담당이 빠질 때, 자기 관리자 역할을 뺄 때(다른 관리자가 있을 때). 막지 않는 까닭: 담당 학생·근무는 다른 화면에서 옮길 수 있고, 퇴직·휴직처럼 끄는 일이 먼저 필요할 때가 있다. 꺼진 교사의 이름은 기록에 그대로 남는다.
 - 문구는 D28 시안 4절과 같게 맞췄다(규칙이 한 곳).
 - `userActive_`·`userEmail_`·`userClass_`는 Auth.gs `isTruthy_`·`normalizeEmail_`·`sameClass_`와 같게 읽는다(시험).
+
+## 동작 메모(R33, 2026-12-24) — statusRowOn_ 속도(T13 점검 4번)
+
+- `statusRowOn_`(→ `statusOn_`·`isActiveOn_`·`tempLeaveOn_` 등 51곳)은 이제 `statusIndex_`로 그 학생·항목의 행만 본다. 묶음은 배열마다 한 번 만들어 보이지 않는 속성 `__statusIdx`(열거·JSON에 나오지 않음)로 붙이고, **배열 길이가 바뀌면 다시 만든다**(push로 행 추가). `readAll_`은 쓰기마다 새 배열을 돌려주므로(`invalidate_`) 시트에서 읽은 배열은 늘 맞다. 묶음 안의 행은 부를 때마다 상태·적용일·학생·항목을 다시 보므로, 행의 칸을 그 자리에서 바꿔도 결과가 맞다. 얼린 배열은 묶음을 붙이지 않고 그때 만든다.
+- ASSUMPTION: 같은 길이로 원소를 바꿔 끼우거나 다른 학생·항목의 행을 그 자리에서 이 학생·항목으로 바꾸는 코드는 없다(src 전체 확인 — 바꾸려면 새 배열을 넘긴다).
+- 결과는 옛 구현과 같다: `tests/rules/status_index.test.js`가 무작위 입력 600개 × 6질의(빈칸·공백·숫자 id·틀린 날짜·공백 일시·취소·요청 행)와 push·칸 바꿈·새 배열 뒤를 옛 구현과 같은 행 객체인지 견준다.

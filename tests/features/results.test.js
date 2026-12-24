@@ -16,7 +16,7 @@ function makeEnv(now) {
   const enr = (sid) => env.rows('enrollments').find((e) => e.term_id === term.id && e.student_id === sid);
   const a = students[2], b = students[3];
   env.asOwner((c) => {
-    c.addUser(RT, '실가짜담당', 'hall_teacher'); c.addUser(RH, '실가짜담임', 'homeroom');
+    c.addUser(RT, '실가짜담당', 'hall_teacher'); c.addUser(RH, '실가짜담임', 'homeroom', '1-1');
     c.updateRecord_('users', env.rows('users').find((u) => u.email === RH).id, { homeroom_class: a.grade + '-' + a.class_no }, ADMIN);
     c.updateRecord_('enrollments', enr(a.id).id, { teacher_email: RT }, ADMIN);
   });
@@ -214,4 +214,16 @@ test('C47 getResultTotals rows.outs: 이번 기간 살아 있는 OUT 합계(자�
   assert.strictEqual(plain(x.env.call(ATT, 'cancelResult', { studentId: x.a.id, date: D1, kind: '결석', reason: '잘못 입력', range: x.range, token: tok })).ok, true);
   assert.strictEqual(outsOf(totals(D1, '2027-03-12'), x.a.id), 0, '취소한 자동 OUT은 세지 않는다');
   for (const who of ['test.student@example.com', 'test.parent@example.com']) x.env.expectDenied(who, 'exception.view', 'getResultTotals', { from: D1, to: D1 });
+});
+
+test('결과 칸·기록(getResultCell·getResultRecords): 담당 아닌 교사·남의 반 담임은 거부 + denied:exception.view, 자기 학생은 허용(T13 10번)', () => {
+  const x = makeEnv();
+  const other = x.env.rows('students').find((s) => s.id !== x.a.id && !(String(s.grade) === String(x.a.grade) && String(s.class_no) === String(x.a.class_no)) && x.env.rows('enrollments').some((e) => e.term_id === x.term.id && e.student_id === s.id));
+  x.env.expectAllowed(RT, 'getResultCell', x.a.id, D1);
+  x.env.expectAllowed(RT, 'getResultRecords', x.a.id, D1, D2);
+  x.env.expectAllowed(RH, 'getResultCell', x.a.id, D1);
+  for (const who of [RT, RH]) {
+    x.env.expectDenied(who, 'exception.view', 'getResultCell', other.id, D1);
+    x.env.expectDenied(who, 'exception.view', 'getResultRecords', other.id, D1, D2);
+  }
 });
