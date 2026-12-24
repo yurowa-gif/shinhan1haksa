@@ -331,3 +331,36 @@ test('T13 #11: 원본 정리의 Drive 휴지통 호출은 락 밖, 시트 행 �
   assert.deepStrictEqual(seen.write, [true], '행 변경은 락 안');
   assert.ok(x.rows().every((q) => q.status === '취소' && q.file_id === ''));
 });
+
+test('원본 파일이 만들어지면서 공유를 물려받으면(폴더는 비공유) 휴지통으로 보내고 멈춘다 — 행 없음(T13 9번)', () => {
+  for (const inherit of [{ copySharing: 'ANYONE_WITH_LINK' }, { copyViewers: ['someone@example.com'] }]) {
+    const x = makeEnv();
+    Object.assign(x.env.drive, inherit);
+    assert.throws(() => upload(x, FILE, true), /공유되어/, JSON.stringify(inherit));
+    const made = Object.values(x.env.drive.files).filter((f) => /^inquiry_/.test(f.name));
+    assert.strictEqual(made.length, 1, '파일을 만들었고');
+    assert.strictEqual(made[0].trashed, true, '휴지통으로 보냈다 ' + JSON.stringify(inherit));
+    assert.strictEqual(x.rows().length, 0, '시트에는 아무것도 쓰지 않는다');
+  }
+});
+
+test('T13 #11 틈: 휴지통으로 보낸 뒤 락 안 재조회에서 대상이 아니게 된 파일(복학)은 휴지통에서 되살리고 행은 그대로, 건수를 알린다', () => {
+  const x = makeEnv('2028-03-10T20:00:00');
+  upload(x, FILE, true);
+  const fileId = x.rows()[0].file_id;
+  x.env.asOwner((c) => c.appendRecord_('status_changes', { student_id: x.me.id, item: '학사', value: '퇴실', effective_date: '2027-03-09', effective_date_auto: '2027-03-09', requested_at: '2027-03-09T09:00:00',
+    reason: '', doc_submitted: '', linked_change_id: '', source: 'F6', status: '유효', memo: '', cancel_reason: '' }, ADMIN));
+  const a0 = x.env.rows('audit_log').length;
+  const r = plain(x.env.as(ADMIN, (c) => {
+    const real = c.DriveApp.getFileById;
+    c.DriveApp = Object.assign({}, c.DriveApp, { getFileById: (id) => { const f = real(id); const st = f.setTrashed; return Object.assign({}, f, { setTrashed: (t) => {
+      const out = st.call(f, t);
+      if (t === true) { const q = c.readAll_('status_changes').find((z) => z.student_id === x.me.id && z.value === '퇴실'); c.updateRecord_('status_changes', q.id, { status: '취소' }, ADMIN); }   // 휴지통 직후 복학
+      return out; } }); } });
+    return c.cleanupInquiryFiles([x.me.id]);
+  }));
+  assert.deepStrictEqual([r.ok, r.deleted, r.revived, r.reviveFailed], [true, 0, 1, 0], JSON.stringify(r));
+  assert.strictEqual(x.env.drive.files[fileId].trashed, false, '되살렸다');
+  assert.ok(x.rows().every((q) => q.status === '유효' && q.file_id === fileId), '행은 그대로');
+  assert.ok(x.env.rows('audit_log').slice(a0).some((q) => /1개 되살림/.test(JSON.stringify(q))), 'audit에 되살린 건수');
+});

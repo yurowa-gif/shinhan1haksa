@@ -269,9 +269,9 @@ function getInquiryCleanup() {
 }
 
 /**
- * 고른 학생들의 원본 파일을 Drive 휴지통으로 옮긴다(관리자만, setTrashed — 휴지통에서 30일 뒤 완전히 지워진다). 락 안에서 정리 대상을 다시 계산해 그 안의 것만 지운다(그사이 복학 등으로 빠진 학생은 건드리지 않는다).
+ * 고른 학생들의 원본 파일을 Drive 휴지통으로 옮긴다(관리자만, setTrashed — 휴지통에서 30일 뒤 완전히 지워진다). 파일은 락 밖에서 휴지통으로 보내고, 락 안에서 정리 대상을 다시 계산한다 — 그사이 복학 등으로 빠진 학생의 파일은 휴지통에서 되살리고(revived) 행은 건드리지 않는다.
  * 파일을 지우면 그 파일에서 온 시트 행은 '취소'(사유 '원본 파일 정리')로 남고 file_id가 비워진다. 지운 사실은 audit_log(inquiry:cleanup, 개수만)에 남는다.
- * 일부만 지워졌으면 실패한 파일의 행은 그대로 정리 대상으로 남는다. → {ok:true, deleted, failed, total}
+ * 일부만 지워졌으면 실패한 파일의 행은 그대로 정리 대상으로 남는다. → {ok:true, deleted, failed, total, revived, reviveFailed}
  */
 function cleanupInquiryFiles(studentIds) {
   var user = requirePermission_('inquiry.cleanup');
@@ -282,22 +282,28 @@ function cleanupInquiryFiles(studentIds) {
   var picked = g.targets.filter(function (t) { return want[t.studentId]; });
   var byFile = {}, files = [];
   picked.forEach(function (t) { if (!byFile[t.fileId]) { byFile[t.fileId] = []; files.push(t.fileId); } byFile[t.fileId].push(t.id); });
-  var deleted = 0, failed = 0, goneIds = {};
+  var deleted = 0, failed = 0, goneFiles = [];
   files.forEach(function (fid) {
     var gone = false;
     var file = null;
     try { file = DriveApp.getFileById(fid); } catch (e) { gone = true; }   // 열 수 없는(이미 없는) 파일은 지운 것으로 본다 — 오류 문구는 계정 언어마다 달라 문구에 기대지 않는다
     if (file) { try { file.setTrashed(true); gone = true; } catch (e2) { /* 휴지통으로 못 보냄 = 실패, 다시 정리 대상으로 남는다 */ } }
     if (!gone) { failed++; return; }
-    deleted++;
-    byFile[fid].forEach(function (id) { goneIds[id] = true; });
+    goneFiles.push(fid);
   });
   return withLock_(function () {
-    invalidate_('db', IQF_SHEET);
+    // 락 안: 정리 대상을 다시 계산한다. 그사이 복학 등으로 대상이 아니게 된 행의 파일은 휴지통에서 되살린다(휴지통은 30일 안에 되살릴 수 있다). 되살리지 못하면 그 건수만 알린다
+    var fresh = iqfCleanupGroups_(iqfLoad_()), still = {};
+    fresh.targets.forEach(function (t) { still[t.id] = true; });
+    var goneIds = {}, revived = 0, reviveFailed = 0;
+    goneFiles.forEach(function (fid) {
+      if (byFile[fid].every(function (id) { return still[id]; })) { deleted++; byFile[fid].forEach(function (id) { goneIds[id] = true; }); return; }
+      try { DriveApp.getFileById(fid).setTrashed(false); revived++; } catch (e) { reviveFailed++; }
+    });
     var patches = readAll_(IQF_SHEET).filter(function (r) { return goneIds[r.id] && String(r.status) !== '취소'; })
       .map(function (r) { return { id: r.id, patch: { status: '취소', cancel_reason: '원본 파일 정리', file_id: '' } }; });
     bulkUpdateRecords_(IQF_SHEET, patches, user.email, 'db');
-    writeAudit_(IQF_SHEET, '', 'inquiry:cleanup', null, null, user.email, 'db', '원본 파일 ' + deleted + '개 휴지통으로 옮김' + (failed ? ', ' + failed + '개 실패' : '') + '(학생 ' + Object.keys(want).length + '명 선택)');
-    return { ok: true, deleted: deleted, failed: failed, total: files.length };
+    writeAudit_(IQF_SHEET, '', 'inquiry:cleanup', null, null, user.email, 'db', '원본 파일 ' + deleted + '개 휴지통으로 옮김' + (failed ? ', ' + failed + '개 실패' : '') + (revived ? ', 그사이 대상에서 빠진 ' + revived + '개 되살림' : '') + (reviveFailed ? ', ' + reviveFailed + '개는 되살리지 못함(휴지통에서 30일 안에 되살릴 수 있음)' : '') + '(학생 ' + Object.keys(want).length + '명 선택)');
+    return { ok: true, deleted: deleted, failed: failed, total: files.length, revived: revived, reviveFailed: reviveFailed };
   });
 }

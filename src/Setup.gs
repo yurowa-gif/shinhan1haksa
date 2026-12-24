@@ -218,13 +218,18 @@ function addUser(email, name, roles, homeroomClass) {
   var owner = assertOwnerRun_();
   email = normalizeEmail_(email);
   if (!email) throw new Error('이메일이 필요합니다.');
-  var bad = String(roles || '').split(',').map(function (r) { return r.trim(); })
-    .filter(function (r) { return r && ROLES.indexOf(r) < 0; });
-  if (bad.length) throw new Error('알 수 없는 역할: ' + bad.join(', '));
+  var asked = userRoles_(roles), portalOnly = asked.length > 0 && asked.every(function (r) { return USER_PORTAL_ROLES.indexOf(r) >= 0; });
   // 같은 이메일 찾기와 쓰기를 한 락 안에서(같은 이메일을 동시에 추가해도 두 줄이 생기지 않게). 락 안에서 다시 읽는다
   return withLock_(function () {
     invalidate_('db', 'users');
-    var dup = readAll_('users').filter(function (u) { return normalizeEmail_(u.email) === email; })[0];
+    var dup = usrFindByEmail_(email);
+    if (!portalOnly) {
+      // 교사 계정은 계정 화면(Users.gs)과 같은 규칙(UserRules.gs userCheck_)으로 검사한다. 편집기에서는 같은 이메일이면 그 줄을 고쳐 켜는 옛 동작을 지키려고 그 줄은 중복 검사에서 뺀다.
+      // 학생·학부모 역할만 주는 호출(개발용 가짜 자료·시험)은 이 검사를 거치지 않는다 — 그 계정은 명단 올리기가 만든다.
+      var c = userCheck_({ email: email, name: name, roles: roles, homeroomClass: homeroomClass }, readAll_('users').filter(function (u) { return !dup || u.id !== dup.id; }), { selfEmail: owner });
+      if (!c.ok) throw new Error(c.errors[0]);
+      name = c.row.name; roles = c.row.roles; homeroomClass = c.row.homeroom_class;
+    }
     if (dup) {
       return updateRecord_('users', dup.id, {
         name: name, roles: roles, homeroom_class: homeroomClass || '', active: 'TRUE'
