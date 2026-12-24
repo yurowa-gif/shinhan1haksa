@@ -209,12 +209,14 @@
         UI.confirmSheet({ title: '제출하기', lead: nextNo + '번째 기록으로 쌓입니다',
           lines: ['부모님께 보이는 항목: ' + (on.join(', ') || '없음'), '나만 보는 항목: ' + (off.join(', ') || '없음'), '담당 선생님과 담임 선생님은 모든 항목을 봅니다.'], message: '이대로 제출할까요?', confirmText: '제출하기',
           onconfirm: function () {
+            submitBtn.disabled = true;   // 호출 중 두 번 누르기 막기(서버도 같은 내용이면 새 버전을 만들지 않는다)
             call('submitCareerProfile', input).then(function (res) {
-              if (!res.ok) { showErrors(res.errors); return; }
+              if (!res.ok) { submitBtn.disabled = false; showErrors(res.errors); return; }
               draft = null; UI.toast('제출했습니다.', { kind: 'ok' }); Nav.back(function () { load(0, true); });
-            }).catch(function (err) { showError(errBox, err); });
+            }).catch(function (err) { submitBtn.disabled = false; showError(errBox, err); });
           } });
       } }].concat(last ? [{ text: '돌아가기', kind: 'secondary', onclick: leave }] : []), { mount: true });
+      var submitBtn = bar.querySelector('button');
     }
     load(0);
   }

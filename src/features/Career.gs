@@ -212,6 +212,12 @@ function submitCareerProfile(input) {
     var inherited = careerNextParentFields_(d.profiles, sid);
     var plan = careerPublishPlan_({ parent_fields: inherited }, { fields: input.fields || {} });
     if (plan.errors.length) return carFail_(plan.errors);
+    // 두 번 누르기: 가장 최근 버전과 다섯 칸·공개 칸이 같으면 새 버전을 만들지 않는다(기록은 지울 수 없어 복제본이 그대로 쌓인다)
+    var last = careerLatest_(d.profiles, sid);
+    // 지난 기간의 버전과 같은 내용이어도 새 기간에는 새 버전을 쌓는다 — '미제출'은 그 기간(term_id)에 낸 버전이 있는지로 가르므로 복제로 보면 계속 미제출로 남는다
+    if (last && ruleStr_(last.term_id) === ruleStr_(term.id) && ruleStr_(last.parent_fields) === ruleStr_(plan.patch.parent_fields) && Object.keys(chk.row).every(function (k) { return ruleStr_(last[k]) === ruleStr_(chk.row[k]); })) {
+      return { ok: true, duplicate: true, version: Number(ruleStr_(last.version)) };
+    }
     var version = careerNextVersion_(d.profiles, sid);
     appendRecord_('career_profiles', Object.assign({ term_id: term.id, student_id: sid, version: String(version) }, chk.row,
       { parent_fields: plan.patch.parent_fields, submitted_at: nowIso_(), status: '유효', cancel_reason: '' }), user.email);
@@ -241,6 +247,15 @@ function setCareerPublish(profileId, fields) {
   });
 }
 
+/** 같은 교사가 같은 대상에 같은 글을 이미 남겼는가(살아 있는 줄만) — 두 번 누르기를 한 줄로. 락 안에서 부른다 */
+function carFeedbackDuplicate_(studentId, targetKind, targetId, email, text) {
+  invalidate_('db', 'feedback');
+  return readAll_('feedback').some(function (f) {
+    return ruleStr_(f.status) !== '취소' && f.student_id === studentId && ruleStr_(f.target_kind) === targetKind && f.target_id === targetId
+      && normalizeEmail_(f.teacher_email) === email && ruleStr_(f.content).trim() === text;
+  });
+}
+
 /** 피드백 남기기(지금 담당교사만 — feedback.write 키. 지난 기간 버전에도 쓸 수 있다, 결정 104). content 1~1000자. → {ok} | {ok:false, errors} */
 function addCareerFeedback(studentId, profileId, content) {
   var user = requirePermission_('feedback.write', { studentId: studentId });
@@ -253,6 +268,7 @@ function addCareerFeedback(studentId, profileId, content) {
     if (!row) return carFail_('기록을 찾을 수 없습니다. 화면을 새로 불러와 주세요.');
     var w = s6CanWrite_(carViewer_(user, d, sid, row.term_id), 'feedback.write', { active: carActive_(d, sid, today_()) });
     if (!w.ok) return carFail_(w.reason);
+    if (carFeedbackDuplicate_(sid, '진로 프로필', row.id, user.email, text)) return { ok: true, duplicate: true };
     appendRecord_('feedback', { term_id: row.term_id, student_id: sid, target_kind: '진로 프로필', target_id: row.id, content: text, teacher_email: user.email, status: '유효', cancel_reason: '' }, user.email);
     return { ok: true };
   });

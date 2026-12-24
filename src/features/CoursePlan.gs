@@ -240,6 +240,7 @@ function addPlanFeedback(studentId, content) {
     var target = live[live.length - 1];
     var w = s6CanWrite_(carViewer_(user, d, sid, target.term_id), 'feedback.write', { active: carActive_(d, sid, today_()) });
     if (!w.ok) return cpFail_(w.reason);
+    if (carFeedbackDuplicate_(sid, '이수 계획', target.id, user.email, text)) return { ok: true, duplicate: true };
     appendRecord_('feedback', { term_id: term ? term.id : target.term_id, student_id: sid, target_kind: '이수 계획', target_id: target.id, content: text, teacher_email: user.email, status: '유효', cancel_reason: '' }, user.email);
     return { ok: true };
   });
