@@ -92,6 +92,8 @@ test('화면(정적): 방학은 미리 채우지 않고 [학기 시간 불러와
   assert.ok(!/call\(/.test(btn) && /rows = g\.map/.test(btn) && /redraw\(\)/.test(btn), '단추는 화면의 rows만 채운다(서버 호출 없음)');
   assert.ok(/아직 저장되지 않은 제안 틀/.test(s), '기존 제안 틀 경고를 같이 쓴다');
   assert.ok(/'운영 안 함'/.test(s) && /기간 일괄 설정/.test(s), '운영 안 함 안내');
+  assert.strictEqual((s.match(/vacationGaps/g) || []).length, 2, '안내는 달력 위 한 곳에서만 그린다(블록 칸에서 다시 그리지 않는다 — 요일 고르기에서 읽기만)');
+  assert.ok(/if \(P\.term && !state\.scrolled\) \{ state\.scrolled = true;/.test(s), '링크로 들어온 첫 화면에서만 한 번 블록 칸으로 옮긴다');
   assert.ok(/P\.term === '방학'/.test(s) && /P\.daytype/.test(s) && /\['학기', '방학'\]\.indexOf\(String\(p\.term\)\)/.test(code), '링크 값은 학기·방학만');
   assert.ok(/d\.vacationGaps/.test(h) && /class: 'notice warn'/.test(h) && /term=' \+ encodeURIComponent\('방학'\)/.test(h), '홈 안내 줄과 링크');
 });

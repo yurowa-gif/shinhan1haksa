@@ -22,11 +22,12 @@
   function renderScreen(root) {
     var P = window.SCREEN_PARAMS || {};   // 방학 블록 안내 링크: ?term=방학&daytype=sun (서버가 허용 값만 넘긴다)
     var state = { data: null, month: '', day: null, blkTerm: P.term === '방학' ? '방학' : '학기', blkDay: P.daytype || '' };
+    var vacBox = el('div');   // 방학 블록 안내(결정 112): 달력 위에 한 번만 그린다
     var calBox = el('div', { class: 'card' });
     var dayBox = el('div', { class: 'card' });
     var blkBox = el('div', { class: 'card' });
     var batchBox = el('div', { class: 'card' });
-    root.appendChild(calBox); root.appendChild(dayBox); root.appendChild(batchBox); root.appendChild(blkBox);
+    root.appendChild(vacBox); root.appendChild(calBox); root.appendChild(dayBox); root.appendChild(batchBox); root.appendChild(blkBox);
 
     function monthShift(m, n) {
       var p = m.split('-'); var d = new Date(Date.UTC(+p[0], +p[1] - 1 + n, 1));
@@ -52,8 +53,22 @@
           var again = data.days.filter(function (d) { return d.date === state.day.date; })[0];
           state.day = again || null;
         }
-        drawCal(); drawDay(note); drawBatch(); drawBlocks();
+        drawVac(); drawCal(); drawDay(note); drawBatch(); drawBlocks();
+        if (P.term && !state.scrolled) { state.scrolled = true; blkBox.style.scrollMarginTop = '88px'; blkBox.scrollIntoView(); }   // 안내 링크로 들어온 첫 화면만: 기간 유형 칸이 고정 머리말 아래에 보이게(달 넘기기·저장 뒤에는 다시 움직이지 않는다)
       }).catch(function (err) { clear(calBox); showError(calBox, err); });
+    }
+
+    /** 방학 블록 안내(관리자에게만 서버가 준다): 지금이거나 60일 안인 방학에 시간을 넣지 않은 요일 + 블록 칸으로 가는 단추 */
+    function drawVac() {
+      clear(vacBox);
+      var gaps = state.data.vacationGaps || [];
+      gaps.forEach(function (g) {
+        vacBox.appendChild(el('div', { class: 'cal-warn', style: 'word-break:keep-all' }, [el('div', { text: g.text }),
+          el('button', { type: 'button', class: 'btn secondary', style: 'margin-top:8px', text: g.missing[0].label + ' 방학 시간 넣기', onclick: function () {
+            state.blkTerm = '방학'; state.blkDay = g.missing[0].dayType; drawBlocks(); blkBox.style.scrollMarginTop = '88px'; blkBox.scrollIntoView();
+          } })]));
+      });
+      if (gaps.length) vacBox.appendChild(el('div', { class: 'muted', style: 'word-break:keep-all;margin-bottom:8px', text: '방학에 아예 자습을 하지 않는 요일은 아래 "기간 일괄 설정"에서 \'운영 안 함\'으로 넣어 주세요. 그러면 이 안내에서 빠집니다.' }));
     }
 
     function drawCal() {
@@ -201,12 +216,6 @@
       clear(blkBox);
       blkBox.appendChild(el('h2', { text: '요일 유형별 출석 블록' }));
       blkBox.appendChild(el('div', { class: 'muted', text: '출석부 칸의 시간대입니다. 방학 블록이 없으면 학기 블록을 같이 씁니다.' }));
-      // 방학 블록 안내(결정 112, 관리자에게만 서버가 준다): 방학이 지금이거나 60일 안인데 방학 시간을 넣지 않은 요일
-      (state.data.vacationGaps || []).forEach(function (g) {
-        blkBox.appendChild(el('div', { class: 'cal-warn', style: 'word-break:keep-all' }, [el('div', { text: g.text }),
-          el('button', { type: 'button', class: 'btn secondary', style: 'margin-top:8px', text: g.missing[0].label + ' 방학 시간 넣기', onclick: function () { state.blkTerm = '방학'; state.blkDay = g.missing[0].dayType; drawBlocks(); } })]));
-      });
-      if (state.data.vacationGaps && state.data.vacationGaps.length) blkBox.appendChild(el('div', { class: 'muted', style: 'word-break:keep-all', text: '방학에 아예 자습을 하지 않는 요일은 블록을 비워 두면 학기 시간을 빌려 쓰므로, 위쪽 "기간 일괄 설정"에서 그 요일을 \'운영 안 함\'으로 넣어 주세요. 그러면 이 안내에서 빠집니다.' }));
       var term = el('select', {}, [el('option', { value: '학기', text: '학기' }), el('option', { value: '방학', text: '방학' })]);
       var dtype = el('select', {}, state.data.dayTypes.map(function (t) { return el('option', { value: t, text: dtName(t) }); }));
       term.value = state.blkTerm;
