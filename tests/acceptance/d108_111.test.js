@@ -103,6 +103,78 @@ test('결정 108 경계: 담당이 바뀐 학생은 새 담당만 쓰고·취소
   assert.strictEqual(liveNote(x, x.moved).length, 0);
 });
 
+const HEAD = '학번,학년,반,번호,이름,성별,계열,학사,기숙사,베리타스,조식,석식,통학구분,담당교사이메일,학생구글계정,비고';
+/** 지난 기간 명단에 한 학생 한 줄(지금 상태 그대로, 담당교사만 teacher로) */
+function rosterLine(x, s, termId, teacher) {
+  const e = x.env.rows('enrollments').find((r) => r.term_id === termId && r.student_id === s.id);
+  const on = (item) => x.env.as(ADMIN, (c) => c.statusOn_(c.readAll_('status_changes'), s.id, item, '2027-07-17'));
+  return [HEAD, [s.student_no, s.grade, s.class_no, s.number, s.name, s.gender, s.track, on('학사') === '입실' ? 'O' : 'X', on('기숙사') === '입실' ? 'O' : 'X',
+    e.veritas === 'TRUE' ? 'O' : 'X', on('조식') === '실시' ? 'O' : 'X', on('석식') === '학사 석식' ? '학사' : on('석식') === '일반 석식' ? '일반' : '미실시', e.commute_type, teacher, s.email, ''].join(',')].join('\n');
+}
+
+test('결정 109 막힘 풀기(총괄 확인 길): 지난 담당 계정이 꺼진 새 명단 밖 학생 — 관리자가 지난 기간 명단에 그 학생 한 줄만 새 담당으로 올리면 새 담당이 면담·퇴실 확정까지 가고, 다른 학생의 명단·상태 행은 그대로, 꺼진 옛 담당은 거부', () => {
+  const x = world();
+  const u = call(x, ADMIN, 'getUserList').users.find((v) => v.email === T1);
+  assert.strictEqual(call(x, ADMIN, 'saveUser', { email: T1, name: u.name, roles: u.roles, homeroomClass: '', active: false }, u.token).ok, true);
+  x.env.expectDenied(T2, 'counsel.out2.save', 'saveOutMeeting', { studentId: x.mine.id, date: '2027-07-20', content: MARK });   // 막힌 상태
+  const strip = (rows) => JSON.stringify(rows.map((r) => { const o = Object.assign({}, r); delete o.updated_at; delete o.updated_by; return o; }));
+  const others = (rows) => rows.filter((r) => !(r.student_id === x.mine.id && r.term_id === x.term1.id));
+  const enr0 = strip(others(x.env.rows('enrollments'))), sc0 = strip(x.env.rows('status_changes')), users0 = strip(x.env.rows('users')), stu0 = strip(x.env.rows('students'));
+  const blank = ['학사', '기숙사', '조식', '석식'].filter((it) => x.env.as(ADMIN, (c) => c.statusOn_(c.readAll_('status_changes'), x.mine.id, it, '2027-07-20')) === '');
+  const ctxR = call(x, ADMIN, 'getRosterContext'), t1 = ctxR.terms.find((t) => t.id === x.term1.id);
+  const opts = { termId: x.term1.id, ymd: t1.defaultYmd };
+  const text = rosterLine(x, x.mine, x.term1.id, T2);
+  const p = call(x, ADMIN, 'previewRoster', text, opts);
+  assert.strictEqual(p.ok, true, JSON.stringify(p).slice(0, 400));
+  // 그 학생의 지금 상태와 같은 값으로 올렸으므로 상태 행은 새로 생기지 않는다 — 단, 가짜 자료에서 값이 비어 있던 항목(기숙사·조식)은 명단이 '퇴실·미실시'로 채운다(뜻은 같다)
+  assert.deepStrictEqual([p.counts.updatedEnrollments, p.counts.newEnrollments, p.counts.newChanges, p.counts.newStudents, p.counts.updatedStudents], [1, 0, blank.length, 0, 0], JSON.stringify(p.counts));
+  const r = call(x, ADMIN, 'commitRoster', text, opts, { counts: p.counts, termId: p.term.id, ymd: p.ymd });
+  assert.strictEqual(r.ok, true, JSON.stringify(r).slice(0, 300));
+  // 그 학생의 지난 기간 담당만 바뀌고, 나머지 명단·상태·학생·계정 행은 그대로
+  assert.strictEqual(x.env.rows('enrollments').find((e) => e.term_id === x.term1.id && e.student_id === x.mine.id).teacher_email, T2);
+  assert.strictEqual(strip(others(x.env.rows('enrollments'))), enr0, '다른 학생·다른 기간 명단 그대로');
+  const sc1 = x.env.rows('status_changes');
+  assert.strictEqual(strip(sc1.slice(0, JSON.parse(sc0).length)), sc0, '있던 상태 행 그대로(파일에 없는 학생을 퇴실시키지 않는다)');
+  assert.deepStrictEqual(sc1.slice(JSON.parse(sc0).length).map((c) => [c.student_id === x.mine.id, c.item, c.value]).sort(),
+    blank.map((it) => [true, it, it === '기숙사' || it === '학사' ? '퇴실' : '미실시']).sort(), '새 행은 그 학생의 빈 항목뿐');
+  assert.strictEqual(strip(x.env.rows('students')), stu0);
+  assert.strictEqual(strip(x.env.rows('users')), users0);
+  assert.ok(!x.env.rows('enrollments').some((e) => e.term_id === x.summer.id && e.student_id === x.mine.id), '방학 명단에 넣지 않았다');
+  // 새 담당(T2)이 면담 → 관리자 확정, 꺼진 옛 담당은 거부
+  assert.strictEqual(meet(x, T2, x.mine).ok, true);
+  x.env.expectDenied(T1, 'counsel.out2.save', 'saveOutMeeting', { studentId: x.mine.id, date: '2027-07-20', content: MARK });
+  assert.strictEqual(rowOf(x, ADMIN, x.mine).state, 'recorded');
+  assert.strictEqual(call(x, ADMIN, 'confirmOutDismissal', x.mine.id).ok, true);
+  assert.strictEqual(dismiss(x, x.mine).ok, true);
+  assert.strictEqual(rowOf(x, ADMIN, x.mine), undefined);
+});
+
+test('#417 ③ 경계: 새 명단 밖 학생의 연결된 2OUT 면담은 지난 담당이 읽고, 같은 학생의 방학 중 일반 상담일지와 담당이 바뀐 학생의 2OUT 면담은 옛 담당에게 안 나온다', () => {
+  const x = world();
+  assert.strictEqual(meet(x, T1, x.mine).ok, true);
+  const out2 = liveNote(x, x.mine)[0];
+  const GEN = 'ZZ417-일반상담-표식';
+  // 방학 중 일반 상담일지: 방학 명단에 없는 학생이라 화면으로 쓸 담당이 없으므로 관리자가 시트에 남긴 줄로 둔다(counsel.save는 학사 교사만)
+  x.env.asOwner((c) => c.appendRecord_('counsel_notes', { student_id: x.mine.id, date: '2027-07-20', teacher_email: ADMIN, type: '생활', target: '학생', linked_violation_id: '', content: GEN,
+    agreement: '', agreement_to_parent: 'FALSE', profile_version: '', request_id: '', show_to_parent: 'FALSE', status: '유효', cancel_reason: '' }, ADMIN, 'counsel'));
+  assert.strictEqual(meet(x, T2, x.moved).ok, true);
+  const movedNote = liveNote(x, x.moved)[0];
+  // 시트에서 손으로 일반 상담일지에 지난 기간 OUT을 연결해 둔 줄도(화면은 일반 상담에 연결 OUT을 쓰지 않는다) 2OUT 면담이 아니므로 안 나온다 — 유형 조건이 지킨다
+  const GEN2 = 'ZZ417-손연결-일반상담';
+  x.env.asOwner((c) => c.appendRecord_('counsel_notes', { student_id: x.mine.id, date: '2027-07-20', teacher_email: ADMIN, type: '생활', target: '학생', linked_violation_id: out2.linked_violation_id, content: GEN2,
+    agreement: '', agreement_to_parent: 'FALSE', profile_version: '', request_id: '', show_to_parent: 'FALSE', status: '유효', cancel_reason: '' }, ADMIN, 'counsel'));
+  const mineView = call(x, T1, 'getCounselNotes', x.mine.id), mineText = JSON.stringify(mineView);
+  assert.ok(!mineText.includes(GEN2), '연결 OUT이 있어도 일반 상담일지는 안 나온다');
+  assert.ok(mineView.notes.some((n) => n.id === out2.id), '지난 담당은 연결된 2OUT 면담을 읽는다');
+  assert.ok(mineText.includes(MARK), '면담 내용도');
+  assert.ok(!mineText.includes(GEN), '방학 중 일반 상담일지는 안 나온다');
+  const movedText = JSON.stringify(call(x, T1, 'getCounselNotes', x.moved.id));
+  assert.ok(!movedText.includes(movedNote.id) && !movedText.includes(MARK), '담당이 바뀐 학생의 2OUT 면담은 옛 담당에게 안 나온다');
+  // 새 담당·관리자에게는 나온다(감시가 헛돌지 않게)
+  assert.ok(JSON.stringify(call(x, T2, 'getCounselNotes', x.moved.id)).includes(movedNote.id));
+  assert.ok(JSON.stringify(call(x, ADMIN, 'getCounselNotes', x.mine.id)).includes(GEN));
+});
+
 test('결정 109 누출: 새 기간 명단에 없는 학생의 이름·OUT 메모가 담임·출결 담당·다른 교사·다른 학생·다른 학부모의 응답 어디에도 없다', () => {
   const x = world();
   const name = x.mine.name;
