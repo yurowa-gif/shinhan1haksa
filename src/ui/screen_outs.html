@@ -377,9 +377,11 @@
       var pill = x.left ? UI.statusPill('mute', '퇴실 처리됨') : st === 'need' ? UI.statusPill('todo', '면담 필요') : st === 'recorded' ? (x.canConfirm ? UI.statusPill('confirmed', '퇴실 확정 가능') : UI.statusPill('confirmed', '면담 기록됨')) : st === 'left' ? UI.statusPill('mute', '퇴실 처리됨') : UI.statusPill('out2');
       var outs = r.items.filter(function (i) { return i.studentId === x.studentId; }).slice().reverse().map(function (i) { return dayKo(i.occurredAt) + ' ' + i.ruleName; }).join(' / ');
       var card = el('div', { class: 'card' }, [
-        el('div', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:4px;flex-wrap:wrap' }, [el('h2', { style: 'margin:0', text: who }), pill]),
+        el('div', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:4px;flex-wrap:wrap' }, [el('h2', { style: 'margin:0', text: who }), el('span', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, [x.carried && x.carriedTerm ? UI.statusPill('mute', '지난 기간 · ' + x.carriedTerm.name) : null, pill])]),
         el('div', { class: 'muted', text: '2OUT · ' + (outs || 'OUT ' + x.count + '건') })
       ]);
+      // 결정 109: 지난 기간에 2OUT이 되어 마무리 못 한 학생 — 이번 기간 OUT은 따로 센다
+      if (x.carried) card.appendChild(el('div', { class: 'muted', style: 'margin-top:4px', text: (x.carriedTerm ? x.carriedTerm.name : '지난 기간') + '에 2OUT이 되었습니다. 이 기간이 끝날 때까지 면담·퇴실 확정을 이어서 합니다.' + (x.curCount ? ' 이번 기간 OUT ' + x.curCount + '건은 따로 셉니다.' : '') }));
       var msg = '';
       if (!st) msg = '면담 기록은 담당교사·담임·관리자 선생님만 봅니다.';
       else if (x.staleMeeting) msg = '이전 면담은 연결된 OUT이 취소되어 인정되지 않습니다. ' + (x.canMeeting ? '면담을 새로 기록해 주세요.' : '담당 선생님이 면담을 새로 기록해야 합니다.');

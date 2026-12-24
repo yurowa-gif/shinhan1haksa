@@ -109,6 +109,9 @@ function permissions_() {
     'counsel.list': { roles: ['admin', 'hall_teacher', 'homeroom'] },
     'counsel.view': { roles: ['admin', 'hall_teacher', 'homeroom'], scope: 'student', noDuty: true, pastAssigned: true },   // 지난 기간 담당도 첫 줄 통과 — getCounselNotes·getCounselRoster가 기록마다 s6RoleForRow_로 거른다(결정 97·104)
     'counsel.save': { roles: ['hall_teacher'], scope: 'student', noDuty: true },
+    // 2OUT 학부모 면담 기록(결정 108·109): 첫 줄은 역할만. '그 학생의 지금 담당교사'인지는 락 안에서 outMeetingTeacher_(새 기간 명단에 담당이 있으면 그 교사, 없으면 지난 기간 퇴실 대상일 때 지난 기간 담당)로 판정한다.
+    // counsel.save(일반 상담일지)의 범위를 넓히지 않는다 — 지난 기간 담당에게 일반 상담일지가 열리면 안 된다
+    'counsel.out2.save': { roles: ['hall_teacher'] },
     // 2OUT 학부모 면담 취소(결정 108): 지금 담당 학사 교사 또는 관리자. 첫 줄은 역할만, 학생 범위는 락 안에서 counsel.save로 다시 판정(관리자는 범위 없음). 일반 상담일지 취소(counsel.cancel)에는 관리자를 넣지 않는다
     'counsel.out2.cancel': { roles: ['admin', 'hall_teacher'] },
     'counsel.cancel': { roles: ['hall_teacher'] },   // 행 id만 받는 첫 줄(역할만), 범위는 락 안에서 counsel.save로 다시
