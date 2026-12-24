@@ -276,3 +276,17 @@ test('대기 중이던 급식 신청은 일괄 퇴실이 취소(꼬리표 [자�
   const back = rowsAll(x).find((q) => q.id === pending.id);
   assert.deepStrictEqual([back.status, back.cancel_reason], ['유효', ''], '대기 중이던 신청서가 되살아난다');
 });
+
+test('결정 105: 오늘 날짜로 일괄 퇴실하면 그 학생들의 열린 상담 신청이 바로 취소(사유 "퇴실")되고, 다른 학년 신청은 그대로다(T13 8번)', () => {
+  const x = makeEnv();
+  const TODAY = '2027-03-03';
+  const target = targetsOf(x, '1')[0], keep = studentsOf(x, '2')[0];
+  assert.ok(valueOn(x, target.id, '학사', TODAY) === '입실', '오늘 입실인 1학년 학생');
+  const open = (sid) => x.env.asOwner((c) => c.appendRecord_('counsel_requests', { term_id: x.term.id, student_id: sid, requester_email: 'fake.student@example.com', wish_dates: '2027-03-08',
+    topic: '생활', memo: '', status: '신청', decided_date: '', linked_note_id: '', cancel_reason: '' }, x.env.owner, 'counsel')).id;
+  const r1 = open(target.id), r2 = open(keep.id);
+  saveOk(x, { effectiveDate: TODAY, requestedAt: '2027-03-03T15:00:00' });
+  const req = (id) => x.env.rows('counsel_requests', 'counsel').find((r) => r.id === id);
+  assert.deepStrictEqual([req(r1).status, req(r1).cancel_reason], ['취소', '퇴실'], '일괄 퇴실한 학생의 신청');
+  assert.strictEqual(req(r2).status, '신청', '다른 학년 학생의 신청은 그대로');
+});
