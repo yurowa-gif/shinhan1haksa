@@ -236,3 +236,12 @@ test('C55 교사 계정 화면(정적): 켜진/꺼진 보기, 역할 설명 한 
   assert.ok(/학생·학부모 계정 찾기/.test(s) && /findPortalAccount/.test(s) && /setPortalAccountActive/.test(s) && /끄면 이 계정으로 포털에 들어올 수 없습니다\. 기록은 그대로이고 다시 켤 수 있습니다/.test(s), '학생·학부모 계정 찾기 카드와 끄기 문구');
   assert.ok(!/duty_manager|hall_teacher/.test(s.replace(/ROLE_HELP[\s\S]*?\};/, '')), '화면에 영어 역할 이름을 보이지 않는다(설명 표의 키만)');
 });
+
+test('C57 결과 정리 화면: 볼 수만 있는 사람(canEdit false)은 탭 이름 "날짜별 결과"·줄 단추 "보기", 입력할 수 있는 사람은 "결과 입력" 그대로', () => {
+  const ui = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'ui', f), 'utf8');
+  const s = ui('screen_results.html');
+  assert.ok(/function canEditNow\(\) \{ return !state\.data \|\| state\.data\.canEdit !== false; \}/.test(s), '권한은 서버가 준 canEdit만 본다(화면이 역할을 추측하지 않는다)');
+  assert.ok(/label: canEditNow\(\) \? '결과 입력' : '날짜별 결과'/.test(s), '위 탭 이름');
+  assert.ok(/text: c && c\[1\] \|\| !canEditNow\(\) \? '보기' : '결과 입력'/.test(s), '줄 단추');
+  assert.ok(/결과 입력은 출결 담당·관리자 선생님만 합니다/.test(s) && /보기 전용입니다\. 결과 입력은 출결 담당·관리자 선생님이 합니다/.test(s), '열린 창·머리 안내는 그대로');
+});
