@@ -173,3 +173,53 @@ test('화면용 값: 마지막으로 바꾼 사람은 이름(이메일 아님)·
   const p = prev(env, { email: T1, name: t.name, roles: ['hall_teacher'], active: false });
   assert.ok(p.warnings.some((w) => /앞으로 남은 근무 1일/.test(w)) && p.warnings.some((w) => /담당 학생 \d+명/.test(w)), '같은 날 두 칸은 하루: ' + JSON.stringify(p.warnings));
 });
+
+test('학생·학부모 계정 찾기·켜기·끄기: 관리자만(교사·학생·학부모 denied), 이메일 한 개로 한 줄, 학생은 학년·반만', () => {
+  const env = makeEnv();
+  env.expectAllowed(ADMIN, 'findPortalAccount', STUDENT);
+  for (const who of [T1, HOMEROOM, ATT, DUTY, STUDENT, PARENT]) {
+    env.expectDenied(who, 'users.view', 'findPortalAccount', STUDENT);
+    env.expectDenied(who, 'users.edit', 'setPortalAccountActive', STUDENT, false, '');
+  }
+  const f = call(env, ADMIN, 'findPortalAccount', ' ' + STUDENT.toUpperCase() + ' ');
+  assert.ok(f.ok && f.found && f.account.active === true && /학생/.test(f.account.roleKo), JSON.stringify(f));
+  assert.ok(!/studentNo|student_no|phone/.test(JSON.stringify(f)), '학번·연락처는 싣지 않는다');
+  const p = call(env, ADMIN, 'findPortalAccount', PARENT);
+  assert.ok(p.found && /학부모/.test(p.account.roleKo));
+});
+
+test('학생·학부모 계정 찾기: 교사·섞인 계정·없는 이메일은 같은 답(교사 계정이 있는지 알려 주지 않는다), 켜기·끄기도 거부', () => {
+  const env = makeEnv();
+  const t = row(env, HOMEROOM);
+  env.asOwner((c) => c.updateRecord_('users', t.id, { roles: 'homeroom,student' }, ADMIN));
+  const answers = [T1, HOMEROOM, 'nobody.fake@example.com'].map((e) => call(env, ADMIN, 'findPortalAccount', e));
+  answers.forEach((a) => assert.deepStrictEqual(a, { ok: true, found: false, message: '학생·학부모 계정이 아닙니다.' }));
+  assert.strictEqual(call(env, ADMIN, 'findPortalAccount', 'abc').ok, false);
+  for (const e of [T1, HOMEROOM, ADMIN]) {
+    const before = JSON.stringify(row(env, e));
+    const r = call(env, ADMIN, 'setPortalAccountActive', e, false, 'x');
+    assert.ok(r.ok === false && /학생·학부모 계정이 아닙니다/.test(JSON.stringify(r.errors)), JSON.stringify(r));
+    assert.strictEqual(JSON.stringify(row(env, e)), before, '쓰지 않는다');
+  }
+});
+
+test('학생·학부모 계정 끄기·켜기: active만 바뀌고(역할·이름 그대로), 끄면 로그인 판정이 막히고 켜면 돌아온다, audit_log·stale', () => {
+  const env = makeEnv();
+  const who = () => plain(env.as(STUDENT, (c) => { const u = c.getCurrentUser_(); return { registered: u.registered, roles: u.roles }; }));
+  assert.strictEqual(who().registered, true);
+  const before = row(env, STUDENT), a0 = env.rows('audit_log').length;
+  const f = call(env, ADMIN, 'findPortalAccount', STUDENT);
+  const off = call(env, ADMIN, 'setPortalAccountActive', STUDENT, false, f.account.token);
+  assert.ok(off.ok && off.account.active === false, JSON.stringify(off));
+  const after = row(env, STUDENT);
+  assert.ok(/^false$/i.test(String(after.active)) && after.roles === before.roles && after.name === before.name && after.id === before.id);
+  assert.strictEqual(who().registered, false, '끄면 들어올 수 없다');
+  assert.ok(env.rows('audit_log').slice(a0).some((l) => l.action === 'update' && l.sheet === 'users'), 'audit_log update');
+  const stale = call(env, ADMIN, 'setPortalAccountActive', STUDENT, true, f.account.token);
+  assert.ok(stale.ok === false && stale.stale === true, '오래된 token은 거부');
+  const f2 = call(env, ADMIN, 'findPortalAccount', STUDENT);
+  assert.strictEqual(f2.account.active, false);
+  const on = call(env, ADMIN, 'setPortalAccountActive', STUDENT, true, f2.account.token);
+  assert.ok(on.ok && on.account.active === true);
+  assert.strictEqual(who().registered, true, '켜면 돌아온다');
+});

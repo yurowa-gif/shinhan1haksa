@@ -77,6 +77,45 @@
       head.appendChild(el('div', { class: 'us-note' }, [el('b', { text: '학생·학부모 계정은 여기에 없습니다' }),
         el('div', { class: 'muted', text: '학생과 학부모 계정은 "명단 올리기"에서 관리합니다. 이 화면에서는 고칠 수 없습니다.' }),
         UI.rowLink({ href: appHref('page=roster'), text: '명단 올리기 열기' })]));
+      head.appendChild(portalCard());
+    }
+    /* ───────── 학생·학부모 계정 찾기(켜기·끄기만) ─────────
+       손으로 꺼진 학생·학부모 계정을 켜는 길이 없어서, 이메일 한 개로 그 계정 한 줄만 찾아 켜기·끄기만 한다. 목록은 싣지 않고 교사 계정이 있는지도 알려 주지 않는다. */
+    function portalCard() {
+      var inp = el('input', { type: 'email', inputmode: 'email', autocomplete: 'off', maxlength: '100', value: state.portalEmail || '' });
+      var res = el('div', { 'aria-live': 'polite', class: 'us-note' });
+      var f = UI.field('이메일', inp, { hint: '학생 또는 학부모가 로그인하는 구글 계정을 정확히 적어 주세요.', name: 'pemail' });
+      function drawRes() {
+        clear(res); var r = state.portal;
+        if (!r) return;
+        if (r.error) { res.appendChild(el('div', { class: 'error', text: r.error })); return; }
+        if (!r.found) { res.appendChild(el('div', { class: 'muted', text: r.message })); return; }
+        var a = r.account;
+        res.appendChild(el('div', { class: 'ld-row' }, [el('div', { style: 'flex:1 1 auto;min-width:0' }, [el('b', { text: a.name }),
+          el('div', { class: 'us-pills' }, [UI.statusPill('mute', a.roleKo + (a.grade ? ' ' + a.grade + '학년 ' + a.classNo + '반' : '')), a.active ? UI.statusPill('confirmed', '켜짐') : UI.statusPill('canceled', '꺼짐')])]) ]));
+        var b = el('button', { type: 'button', class: a.active ? 'btn danger' : 'btn', text: a.active ? '끄기' : '켜기', onclick: function () { askPortal(a); } });
+        res.appendChild(el('div', { style: 'margin-top:8px' }, [b]));
+      }
+      function find() {
+        state.portalEmail = inp.value.trim(); f.setError('');
+        call('findPortalAccount', state.portalEmail).then(function (r) {
+          if (!r.ok) { state.portal = { error: errText(r) }; } else state.portal = r;
+          drawRes();
+        }).catch(fail);
+      }
+      function askPortal(a) {
+        var on = !a.active;
+        var set = function () { call('setPortalAccountActive', a.email, on, a.token).then(function (r) {
+          if (!r.ok) { UI.toast(errText(r), { kind: 'warn', ms: 6000 }); find(); return; }
+          state.portal = { found: true, account: r.account }; UI.toast(a.name + ' 계정을 ' + (on ? '켰습니다.' : '껐습니다.')); drawRes();
+        }).catch(fail); };
+        if (on) { set(); return; }   // 켜는 것은 경고 없이
+        UI.confirmSheet({ title: '계정 끄기', lead: a.name, lines: ['끄면 이 계정으로 포털에 들어올 수 없습니다. 기록은 그대로이고 다시 켤 수 있습니다.'], message: '끌까요?', confirmText: '계정 끄기', danger: true, onconfirm: set });
+      }
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); find(); } });
+      drawRes();
+      return el('div', { class: 'us-note' }, [el('b', { text: '학생·학부모 계정 찾기' }), el('div', { class: 'muted', text: '꺼진 학생·학부모 계정을 켜거나, 계정 하나를 끕니다. 이메일 한 개로 그 계정만 찾습니다.' }), f,
+        el('button', { type: 'button', class: 'btn secondary', text: '찾기', onclick: find }), res]);
     }
     function drawListBar() { setBar([{ text: '교사 추가', kind: 'primary', onclick: function () { Nav.go('add'); goAdd(false); } }]); }
     function toList() { state.sel = ''; state.mode = 'list'; clear(body); body.appendChild(hint()); wrap.classList.remove('has-detail'); if (state.data) { drawHead(); drawListBar(); } window.scrollTo(0, 0); }

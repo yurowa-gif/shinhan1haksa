@@ -165,3 +165,56 @@ function saveUser(input, expect) {
     return { ok: true, user: row ? usrView_(row, me.email, names, usrActiveWithRole_(all, 'admin', '') - 1) : null, warnings: p.warnings };
   });
 }
+
+/* ───────────── 학생·학부모 계정 찾기(켜기·끄기만) ─────────────
+ * 학생·학부모 계정은 명단 올리기가 만든다. 그런데 손으로 꺼진 계정(보호자 요청 등)을 켜는 길이 없어서, 이메일 한 개로 그 계정 한 줄만 찾아 켜기·끄기만 한다.
+ * 교사·관리자 역할이 섞인 계정과 없는 이메일에는 똑같이 "학생·학부모 계정이 아닙니다"만 돌려준다(교사 계정이 있는지 알려 주지 않는다). 목록은 싣지 않는다.
+ * active가 막는 것: getCurrentUser_가 꺼진 행을 건너뛰어 포털·모든 공개 함수가 '등록되지 않은 계정'으로 거부한다.
+ */
+var USR_NOT_PORTAL = '학생·학부모 계정이 아닙니다.';
+
+/** 학생·학부모 역할만 가진 계정이면 그 행, 아니면 null */
+function usrPortalRow_(email) {
+  var row = email ? usrFindByEmail_(email) : null;
+  if (!row) return null;
+  var roles = usrRolesOf_(row);
+  return roles.length && roles.every(function (r) { return USR_OTHER_ROLES.indexOf(r) >= 0; }) ? row : null;
+}
+
+function usrPortalView_(row) {
+  var e = normalizeEmail_(row.email), roles = usrRolesOf_(row), out = { email: e, name: String(row.name || ''), roleKo: roles.map(function (r) { return ROLE_LABELS[r]; }).join('·'), active: isTruthy_(row.active), token: usrToken_(row) };
+  if (roles.indexOf('student') >= 0) {   // 학생이면 학년·반만(학번·연락처는 싣지 않는다)
+    var st = readAll_('students').filter(function (s) { return normalizeEmail_(s.email) === e; })[0];
+    if (st) { out.grade = +st.grade; out.classNo = st.class_no; }
+  }
+  return out;
+}
+
+/** 이메일 한 개로 학생·학부모 계정 한 줄 찾기(users.view). → {ok:true, found:false, message} | {ok:true, found:true, account:{email, name, roleKo, active, grade?, classNo?, token}} */
+function findPortalAccount(email) {
+  requirePermission_('users.view');
+  invalidate_('db', 'users');
+  var e = normalizeEmail_(email);
+  if (!e || e.indexOf('@') < 0) return { ok: false, errors: [{ field: 'email', message: '이메일 주소를 확인해 주세요.' }] };
+  var row = usrPortalRow_(e);
+  return row ? { ok: true, found: true, account: usrPortalView_(row) } : { ok: true, found: false, message: USR_NOT_PORTAL };
+}
+
+/**
+ * 학생·학부모 계정 켜기·끄기(users.edit). 락 안에서 다시 읽고 active만 바꾼다(역할·이름·학생 연결은 그대로). token이 지금 행과 다르면 stale.
+ * 교사·관리자 역할이 섞였거나 없는 이메일이면 거부. → {ok:true, account} | {ok:false, stale?, errors}
+ */
+function setPortalAccountActive(email, active, token) {
+  var me = requirePermission_('users.edit');
+  var e = normalizeEmail_(email);
+  return withLock_(function () {
+    invalidate_('db', 'users');
+    var row = usrPortalRow_(e);
+    if (!row) return { ok: false, errors: [{ field: 'email', message: USR_NOT_PORTAL }] };
+    if (String(token || '') !== usrToken_(row)) return { ok: false, stale: true, errors: [{ field: '', message: '그사이 이 계정이 바뀌었습니다. 다시 찾아 주세요.' }] };
+    var want = active === true || /^true$/i.test(String(active));
+    if (want !== isTruthy_(row.active)) updateRecord_('users', row.id, { active: want ? 'TRUE' : 'FALSE' }, me.email);
+    invalidate_('db', 'users');
+    return { ok: true, account: usrPortalView_(usrPortalRow_(e)) };
+  });
+}

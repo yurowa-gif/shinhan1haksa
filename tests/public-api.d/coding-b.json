@@ -303,6 +303,14 @@
     "saveUser": {
       "use": "화면",
       "guard": "requirePermission_"
+    },
+    "findPortalAccount": {
+      "use": "화면",
+      "guard": "requirePermission_"
+    },
+    "setPortalAccountActive": {
+      "use": "화면",
+      "guard": "requirePermission_"
     }
   }
 }
