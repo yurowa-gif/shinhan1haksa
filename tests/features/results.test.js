@@ -65,7 +65,8 @@ test('권한: 보기=exception.view, 저장·취소=exception.confirm. 담당 �
   for (const fn of ['previewResults', 'saveResults', 'cancelResult']) x.env.expectDenied(RT, 'exception.confirm', fn, {}, '');
   x.env.expectDenied(RH, 'exception.confirm', 'previewResults', {});
   const g = plain(x.env.call(RT, 'getResultGrid', { from: D1, to: D1, all: true }));
-  assert.ok(g.ok && g.students.every((s) => s.id === x.a.id), '담당 교사는 담당 학생만');
+  const nAll = plain(x.env.call(ATT, 'getResultGrid', { from: D1, to: D1, all: true })).students.length;
+  assert.ok(g.ok && g.students.length === nAll && nAll > 1, '학사 교사는 보기에서 학사생 전체(결정 110): ' + g.students.length + '/' + nAll);
   assert.ok(plain(x.env.call(ATT, 'getResultGrid', { from: D1, to: D1, all: true })).students.length > 1);
 });
 
@@ -222,8 +223,44 @@ test('결과 칸·기록(getResultCell·getResultRecords): 담당 아닌 교사�
   x.env.expectAllowed(RT, 'getResultCell', x.a.id, D1);
   x.env.expectAllowed(RT, 'getResultRecords', x.a.id, D1, D2);
   x.env.expectAllowed(RH, 'getResultCell', x.a.id, D1);
-  for (const who of [RT, RH]) {
-    x.env.expectDenied(who, 'exception.view', 'getResultCell', other.id, D1);
-    x.env.expectDenied(who, 'exception.view', 'getResultRecords', other.id, D1, D2);
-  }
+  // 결정 110: 학사 교사는 보기에서 학사생 전체 — 담당이 아닌 학생의 칸·기록도 본다. 담임은 자기 반만
+  x.env.expectAllowed(RT, 'getResultCell', other.id, D1);
+  x.env.expectAllowed(RT, 'getResultRecords', other.id, D1, D2);
+  x.env.expectDenied(RH, 'exception.view', 'getResultCell', other.id, D1);
+  x.env.expectDenied(RH, 'exception.view', 'getResultRecords', other.id, D1, D2);
+});
+
+test('결정 110: 결과 정리 보기 범위 — 학사 교사 = 전체, 담임 = 자기 반만, 담임+학사 교사 = 전체, 근무표 담당·학생·학부모 거부, 저장·취소 범위 그대로, 새 칸(연락처) 없음', () => {
+  const x = makeEnv();
+  const both = 'fake.both@fakeschool.invalid', DUTY = 'test.duty@example.com', STUDENT = 'test.student@example.com', PARENT = 'test.parent@example.com';
+  x.env.asOwner((c) => c.addUser(both, '실가짜겸임', 'homeroom,hall_teacher', x.a.grade + '-' + x.a.class_no));
+  const f = { from: D1, to: D1, all: true };
+  const n = (who) => { const g = plain(x.env.call(who, 'getResultGrid', f)); assert.ok(g.ok, who); return g.students.length; };
+  const nAll = n(ATT), nOwnClass = n(RH);
+  assert.ok(nAll > nOwnClass && nOwnClass >= 1, '담임은 자기 반만: ' + nOwnClass + '/' + nAll);
+  assert.strictEqual(n(RT), nAll, '학사 교사 = 전체');
+  assert.strictEqual(n(both), nAll, '담임 + 학사 교사 = 전체');
+  assert.strictEqual(n(ADMIN), nAll);
+  for (const who of [DUTY, STUDENT, PARENT]) { x.env.expectDenied(who, 'exception.view', 'getResultGrid', f); x.env.expectDenied(who, 'exception.view', 'getResultTotals', f); }
+  const t = plain(x.env.call(RT, 'getResultTotals', { from: D1, to: D1, all: true }));
+  assert.strictEqual(t.rows.length, nAll, '누적도 전체');
+  // 저장·취소는 그대로: 학사 교사·담임은 못 한다(exception.confirm), 확정 권한자(출결·관리자)의 저장 범위는 늘지 않는다
+  for (const who of [RT, both]) for (const fn of ['previewResults', 'saveResults', 'cancelResult']) x.env.expectDenied(who, 'exception.confirm', fn, {}, '');
+  const other = x.env.rows('students').find((s) => s.id !== x.a.id);
+  const pr = x.prev(ATT, [x.cell(other)]);
+  assert.ok(pr.ok !== false || !/볼 수 없/.test(JSON.stringify(pr)), '출결 담당은 전체 저장 가능(전과 같다): ' + JSON.stringify(pr).slice(0, 120));
+  const text = JSON.stringify([plain(x.env.call(RT, 'getResultGrid', f)), plain(x.env.call(RT, 'getResultCell', other.id, D1)), plain(x.env.call(RT, 'getResultRecords', other.id, D1, D2))]);
+  const hit = text.replace(/fake\.[a-z0-9.]+@fakeschool\.invalid|test\.[a-z]+@example\.com/g, '').match(/phone|연락처|parent_email|01\d-?\d{3,4}-?\d{4}|@/);
+  assert.ok(!/phone|연락처|parent_email|01\d-?\d{3,4}-?\d{4}|@/.test(text.replace(/fake\.[a-z0-9.]+@fakeschool\.invalid|test\.[a-z]+@example\.com/g, '')), '연락처·이메일 칸이 새로 나가지 않는다');
+});
+
+test('결정 110: 저장·취소는 좁은 범위 그대로(resLoad_ 기본값) — 보기만 opts.wide로 넓힌다', () => {
+  const x = makeEnv();
+  const nNarrow = plain(x.env.as(RT, (c) => Object.keys(c.resLoad_(c.getCurrentUser_(), D1, D1, { noFixed: true }).visible).length));
+  const nWide = plain(x.env.as(RT, (c) => Object.keys(c.resLoad_(c.getCurrentUser_(), D1, D1, { noFixed: true, wide: c.excViewWide_() }).visible).length));
+  assert.strictEqual(nNarrow, 1, '기본은 담당 학생만');
+  assert.ok(nWide > nNarrow, '보기에서만 넓어진다');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../../src/features/Results.gs'), 'utf8');
+  assert.ok(/resLoad_\(user, range\.from, range\.to, \{ noFixed: true \}\)/.test(src), '저장 계획·취소는 wide를 주지 않는다');
+  assert.ok(!/wide/.test(require('fs').readFileSync(require('path').join(__dirname, '../../src/features/Timeline.gs'), 'utf8')), 'Timeline은 자기 권한 검사로 좁게 둔다(wide를 주지 않는다)');
 });
