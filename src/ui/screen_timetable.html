@@ -146,6 +146,7 @@
       }
       if (canEdit || !st) box.appendChild(el('div', { class: 'card' }, [el('h2', { text: '언제부터' }), el('div', { class: 'tt-pad', text: win.monthKo === v.monthKo ? v.month.slice(0, 4) + '년 ' + v.monthKo + ' 1일부터 한 달. ' + win.endKo + '까지 낼 수 있습니다.' : '' })]));
       var gridCard = el('div', { class: 'card' }, [el('h2', { text: '학원·집 공부 시간' })]);
+      if (v.slotsNotice) gridCard.appendChild(el('div', { class: 'notice', style: 'word-break:keep-all', text: v.slotsNotice }));   // 기간이 바뀌는 달의 안내(규칙 문장 그대로, R34)
       if (canEdit) {
         gridCard.appendChild(el('div', { class: 'muted tt-pad', text: '비어 있는 칸은 학사에서 자습합니다. 칸을 눌러 학(학원)이나 가(집)를 고르세요. 평일 자습 끝나는 시각이 바뀌면 담당 선생님께 말씀하세요.' }));
         if (c.hasPrev) gridCard.appendChild(el('div', { class: 'tt-tools' }, [el('button', { type: 'button', class: 'btn secondary', text: '지난달 시간표 그대로 가져오기', onclick: importPrev })]));

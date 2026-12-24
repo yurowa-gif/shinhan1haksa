@@ -134,7 +134,7 @@
       if (g0 && !gradeSel.querySelector('option[value="' + g0 + '"]')) gradeSel.appendChild(el('option', { value: g0, text: g0 + '학년' }));
       if (c0 && !classSel.querySelector('option[value="' + c0 + '"]')) classSel.appendChild(el('option', { value: c0, text: c0 + '반' }));
       gradeSel.value = g0; classSel.value = c0;
-      var classBox = el('div', { class: 'us-class' }, [UI.field('담임 학년', gradeSel, { name: 'homeroomClass' }), UI.field('담임 반', classSel)]);
+      var classField = UI.field('담임 반', classSel), classBox = el('div', { class: 'us-class' }, [UI.field('담임 학년', gradeSel, { name: 'homeroomClass' }), classField]);   // 반 오류는 학년·반 칸 바로 아래(D28 검토)
       function showClass() { classBox.style.display = boxes.homeroom && boxes.homeroom.checked ? '' : 'none'; }
       state.data.roleOptions.forEach(function (o) {
         var cb = el('input', { type: 'checkbox', id: 'us-r-' + o.value, onchange: showClass }); cb.checked = (init.roles || []).indexOf(o.value) >= 0; boxes[o.value] = cb;
@@ -143,7 +143,7 @@
         list.appendChild(el('label', { class: 'us-role' + (locked ? ' off' : ''), for: 'us-r-' + o.value }, [cb, el('span', {}, [el('b', { text: o.label }), el('span', { class: 'muted', text: locked ? '관리자가 한 분뿐이라 뺄 수 없습니다. 다른 선생님을 먼저 관리자로 정해 주세요.' : ROLE_HELP[o.value] || '' })])]));
       });
       showClass();
-      return { node: el('div', {}, [list, classBox]), gradeSel: gradeSel, classSel: classSel,
+      return { node: el('div', {}, [list, classBox]), gradeSel: gradeSel, classSel: classSel, setClassError: function (m) { classField.setError(m || ''); },
         roles: function () { return state.data.roleOptions.map(function (o) { return o.value; }).filter(function (r) { return boxes[r].checked; }); },
         homeroomClass: function () { return boxes.homeroom.checked && gradeSel.value && classSel.value ? gradeSel.value + '-' + classSel.value : (boxes.homeroom.checked && (gradeSel.value || classSel.value) ? 'x' : ''); } };
     }
@@ -175,17 +175,22 @@
         u.isSelf ? el('div', { class: 'us-note', text: '내 계정은 내가 끌 수 없습니다. 다른 관리자 선생님께 부탁해 주세요.' }) : null, el('div', { style: 'margin-top:8px' }, [offBtn])]));
     }
     function payload(u, form, active) { return { email: u.email, name: u.name, roles: form ? form.roles() : u.roles, homeroomClass: form ? form.homeroomClass() : u.homeroomClass, active: active }; }
+    function showRoleErrors(errors, form, fix) {   // 담임 반 오류는 반 칸 아래, 나머지는 역할 아래 한 줄
+      var rest = [];
+      (errors || []).forEach(function (e) { if (e.field === 'homeroomClass') form.setClassError(e.message); else rest.push(e.message); });
+      fix.textContent = rest.join(' ');
+    }
     function errText(res) { return (res.errors || []).map(function (e) { return e.message; }).join(' '); }
     function saveRoles(u, form, fix, btn) {
-      if (state.busy) return; fix.textContent = '';
+      if (state.busy) return; fix.textContent = ''; form.setClassError('');
       var input = payload(u, form, true);
       state.busy = true; btn.disabled = true;
       call('previewUser', input).then(function (p) {
         state.busy = false; btn.disabled = false;
-        if (!p.ok) { fix.textContent = errText(p); return; }
+        if (!p.ok) { showRoleErrors(p.errors, form, fix); return; }
         var done = u.name + '의 역할을 바꿨습니다. 다음에 화면을 열 때부터 반영됩니다.';
         if (!p.warnings.length) { doSave(u, input, p.expect, done); return; }   // 규칙이 준 경고(유일한 출결·근무표 담당이 빠짐, 같은 반 담임이 이미 있음 등)는 확인 시트로
-        UI.confirmSheet({ title: '역할 바꾸기', lead: u.name, lines: p.warnings, message: '저장할까요?', confirmText: '저장', danger: true, onconfirm: function () { doSave(u, input, p.expect, done); } });
+        UI.confirmSheet({ title: '역할 바꾸기', lead: u.name, lines: p.warnings, message: '저장할까요?', confirmText: '저장', onconfirm: function () { doSave(u, input, p.expect, done); } });
       }).catch(function (err) { state.busy = false; btn.disabled = false; fail(err); });
     }
     function doSave(u, input, expect, done) {
@@ -227,8 +232,8 @@
       var rf = el('div', { class: 'fix', 'aria-live': 'polite' });
       body.appendChild(el('div', { class: 'card' }, [el('h2', { text: '교사 추가' }), top, ef, nf, el('div', { class: 'muted', text: '역할 (여러 개 고를 수 있습니다)' }), form.node, rf]));
       function show(errors) {
-        [ef, nf].forEach(function (f) { f.setError(''); }); rf.textContent = '';
-        errors.forEach(function (e) { if (e.field === 'email') ef.setError(e.message); else if (e.field === 'name') nf.setError(e.message); else rf.textContent += (rf.textContent ? ' ' : '') + e.message; });
+        [ef, nf].forEach(function (f) { f.setError(''); }); form.setClassError(''); rf.textContent = '';
+        errors.forEach(function (e) { if (e.field === 'email') ef.setError(e.message); else if (e.field === 'name') nf.setError(e.message); else if (e.field === 'homeroomClass') form.setClassError(e.message); else rf.textContent += (rf.textContent ? ' ' : '') + e.message; });
         top.style.display = errors.length ? '' : 'none';
         top.textContent = errors.length ? '고칠 곳이 ' + errors.length + '군데 있습니다. 추가하지 않았습니다.' : '';
       }
