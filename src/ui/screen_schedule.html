@@ -278,7 +278,7 @@
             r.errors.forEach(function (er) { msg.appendChild(el('div', { class: 'fix', text: (er.index + 1) + '번째 블록: ' + er.message })); });
             return;
           }
-          call('getScheduleData', state.month).then(function (data) { state.data = data; drawCal(); drawBlocks('저장했습니다.'); });
+          call('getScheduleData', state.month).then(function (data) { state.data = data; drawVac(); drawCal(); drawBlocks('저장했습니다.'); });
         }).catch(function (err) { save.disabled = false; clear(msg); showError(msg, err); });
       });
       fill();
