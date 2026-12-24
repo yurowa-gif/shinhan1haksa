@@ -8,7 +8,7 @@
   var css = '.set-g{margin:16px 4px 4px;font-weight:700}.set-g:first-child{margin-top:0}' +
     '.ld-row .pill{white-space:nowrap;flex:0 0 auto}' +
     '.vrow{display:flex;align-items:center;gap:8px;min-height:var(--tap);padding:4px 0;border-bottom:1px solid var(--line);word-break:keep-all}.vrow:last-child{border-bottom:0}' +
-    '.vrow .vname{flex:1 1 auto;min-width:0}.vrow.gone .vname{text-decoration:line-through;color:var(--muted-ink)}.vrow .btn{flex:0 0 auto}' +
+    '.vrow .vname{flex:1 1 auto;min-width:0}.vrow.gone .vname>span:first-child{text-decoration:line-through;color:var(--muted-ink)}.vrow .btn{flex:0 0 auto}' +
     '.vadd{display:flex;gap:8px;align-items:flex-end;margin-top:12px}.vadd .field{flex:1 1 auto;margin:0}.vadd .btn{flex:0 0 auto}' +
     '.diff{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:1.15rem;font-weight:700;margin:4px 0 8px}.diff .was{color:var(--muted-ink);font-weight:400;text-decoration:line-through}' +
     '.kvs{margin:8px 0 0}.kvs dt{color:var(--muted);font-size:var(--font-sm);margin-top:10px}.kvs dt:first-child{margin-top:0}.kvs dd{margin:0;word-break:keep-all}' +
@@ -46,9 +46,9 @@ var SET = [
     { k: 'exception.type_short', name: '출석부에 쓰는 짧은 이름', val: '11쌍', def: '11쌍', use: '출석부 칸은 좁아서 유형을 두 글자로 줄여 찍습니다.' }] },
   { g: '출석부·인쇄', items: [
     { k: 'print.title', name: '출석부 제목', val: '신한1학사 출석부', def: '신한학사 출석부', by: '한선생 · 2027년 2월 10일 09:12', use: '출석부 맨 위에 찍히는 제목입니다.' },
-    { k: 'attendance.legend', name: '출석부 범례', val: '○ 출석, × 결석, △ 지각, 조 조퇴, 학 학원, 가 가정', def: '○ 출석, × 결석, △ 지각, 조 조퇴, 학 학원, 가 가정' },
+    { k: 'attendance.legend', name: '출석부 범례', val: '○ 출석, × 결석, △ 지각, 조 조퇴, 학 학원, 가 가정', def: '○ 출석, × 결석, △ 지각, 조 조퇴, 학 학원, 가 가정', locked: true, use: '지금 출석부는 이 값을 읽지 않고 정해진 범례를 인쇄합니다. 그래서 여기서 고치지 않습니다.' },
     { k: 'print.vacant_label', name: '빈 좌석 표기', val: '공석', def: '공석' },
-    { k: 'attendance.end_type_day_types', name: '23:00 종료를 표시하는 요일', val: '월~목', def: '월~목' },
+    { k: 'attendance.end_type_day_types', name: '23:00 종료를 표시하는 요일', val: '월~목', def: '월~목', use: '23시에 끝나는 학생의 마지막 칸에 종료 표시를 하는 요일입니다.' },
     { k: 'attendance.end_label', name: '23:00 종료 학생의 마지막 칸', val: '정상 종료', def: '정상 종료' }] },
   { g: '시간표 제출', items: [
     { k: 'timetable.submit_start_day', name: '제출 시작일(매월)', val: '25일', def: '25일', use: '학생이 다음 달 시간표를 낼 수 있게 되는 날입니다. 이날부터 학생 홈에 "시간표를 내 주세요"가 나옵니다.' },
@@ -65,7 +65,7 @@ function setList(current) {
   SET.forEach(function (g) {
     box.appendChild(el('div', { class: 'set-g', text: g.g }));
     g.items.forEach(function (i) {
-      box.appendChild(el('div', { class: 'ld-row' }, [el('button', { type: 'button', class: 'ld-pick', 'aria-current': i.k === current ? 'true' : 'false' }, [el('span', { class: 'ld-name', text: i.name }), el('span', { class: 'muted', text: i.val })]), i.val !== i.def ? changedPill() : null]));
+      box.appendChild(el('div', { class: 'ld-row' }, [el('button', { type: 'button', class: 'ld-pick', 'aria-current': i.k === current ? 'true' : 'false' }, [el('span', { class: 'ld-name', text: i.name }), el('span', { class: 'muted', text: i.val })]), i.locked ? UI.statusPill('mute', '여기서 고치지 않음') : i.val !== i.def ? changedPill() : null]));
     });
   });
   return box;
@@ -145,11 +145,13 @@ def('a-set-error', '관리자 · 설정', '저장할 수 없는 값(검사 실�
 });
 
 /* 목록 값: 한 줄에 하나. 빼기·되살리기·더하기 */
+function moveBtn(up, off) { var b = el('button', { type: 'button', class: 'btn secondary', style: 'flex:0 0 48px;min-width:48px;padding:0', 'aria-label': up ? '위로' : '아래로', text: up ? '↑' : '↓' }); if (off) b.disabled = true; return b; }
 function valueRows(rows) {
+  var live = rows.filter(function (r) { return r.state !== 'gone'; });
   return el('div', {}, rows.map(function (r) {
-    var kids = [el('span', { class: 'vname', text: r.t })];
-    if (r.state === 'gone') { kids.push(UI.statusPill('mute', '빼는 중')); kids.push(btn('되살리기')); }
-    else { if (r.state === 'new') kids.push(UI.statusPill('mute', '새로 더함')); kids.push(btn('빼기')); }
+    var kids = [el('span', { class: 'vname' }, [el('span', { text: r.t }), r.state === 'new' ? el('span', { style: 'display:block;margin-top:2px' }, [UI.statusPill('mute', '새로 더함')]) : null, r.state === 'gone' ? el('span', { style: 'display:block;margin-top:2px' }, [UI.statusPill('mute', '빼는 중')]) : null])];
+    if (r.state === 'gone') kids.push(btn('되살리기'));
+    else { kids.push(moveBtn(true, live[0] === r)); kids.push(moveBtn(false, live[live.length - 1] === r)); kids.push(btn('빼기')); }
     return el('div', { class: 'vrow' + (r.state === 'gone' ? ' gone' : '') }, kids);
   }));
 }
@@ -161,8 +163,8 @@ function addRow(label, value, error) {
 var TYPE_ROWS = TYPES.map(function (t) { return { t: t, state: t === '학사 외 프로그램' ? 'gone' : '' }; }).concat([{ t: '대회 참가', state: 'new' }]);
 def('a-set-list-edit', '관리자 · 설정', '값 하나 열기: 목록(더하고 빼기)', {}, function (root) {
   var i = setItem('exception.types');
-  setScreen(root, '관리자 화면 · 목록 값. 쉼표를 치지 않는다 — 한 줄에 하나씩 보이고 [빼기]·[되살리기]·[더하기]로 고친다(이름이 길어 칩보다 줄이 읽기 쉽다). 뺀 줄은 저장 전까지 줄이 그어진 채 남는다. 순서 바꾸기는 넣지 않았다(새 값은 맨 끝).', i.k,
-    [setHead(i, '11가지', '11가지(기본 목록)'), card('고치기', [valueRows(TYPE_ROWS), addRow('새 유형', '')])], [{ text: '미리 보기', kind: 'primary' }]);
+  setScreen(root, '관리자 화면 · 목록 값. 쉼표를 치지 않는다 — 한 줄에 하나씩 보이고 [↑]·[↓]·[빼기]·[되살리기]·[더하기]로 고친다(이름이 길어 칩보다 줄이 읽기 쉽다). 여기 순서가 곧 고르는 화면의 순서다. 맨 위 줄의 [↑]와 맨 아래 줄의 [↓]는 꺼져 있다. 뺀 줄은 저장 전까지 줄이 그어진 채 남는다.', i.k,
+    [setHead(i, '11가지', '11가지(기본 목록)'), card('고치기', [p('위에서부터 이 순서대로 고르는 화면에 나옵니다.'), valueRows(TYPE_ROWS), addRow('새 유형', '')])], [{ text: '미리 보기', kind: 'primary' }]);
 });
 def('a-set-list-warn', '관리자 · 설정', '미리 보기: 이미 쓰인 값을 뺄 때', {}, function (root) {
   var i = setItem('exception.types');
@@ -171,7 +173,7 @@ def('a-set-list-warn', '관리자 · 설정', '미리 보기: 이미 쓰인 값�
       card('바뀌는 것 (아직 저장하지 않았습니다)', [
         kvs([['빼는 것', '학사 외 프로그램'], ['더하는 것', '대회 참가']]),
         notice('warn', '"학사 외 프로그램"으로 이미 기록된 12건은 그대로 남고, 새로 고를 수만 없습니다.'),
-        p('"대회 참가"는 출석부에 쓰는 짧은 이름이 아직 없습니다. 저장한 뒤 "출석부에 쓰는 짧은 이름"에서 정해 주세요. 정하기 전에는 앞 두 글자("대회")로 찍힙니다.', ''),
+        p('"대회 참가" — 출석부에 쓰는 짧은 이름이 아직 없습니다. 정하기 전에는 출석부에 "대회 참가" 그대로 찍힙니다. 저장한 뒤 "출석부에 쓰는 짧은 이름"에서 정해 주세요.', ''),
         p('지금부터 새로 적는 사전 특이사항에 반영됩니다.')])],
     [{ text: '저장', kind: 'primary' }, { text: '다시 고치기', kind: 'secondary' }]);
 });
@@ -180,7 +182,7 @@ def('a-set-list-blocked', '관리자 · 설정', '뺄 수 없는 값(다른 설�
   var rows = TYPES.map(function (t) { return { t: t, state: t === '미인정지각' ? 'gone' : '' }; });
   setScreen(root, '관리자 화면 · 다른 설정이 쓰고 있어 뺄 수 없는 값. [미리 보기]를 누르면 저장 단추 대신 까닭과 먼저 할 일이 나온다. 어느 설정인지 이름으로 말하고 그 값으로 가는 줄을 둔다.', i.k,
     [setHead(i, '11가지', '11가지(기본 목록)'), card('고치기', [valueRows(rows),
-      el('div', { class: 'error', role: 'alert', style: 'margin-top:12px;word-break:keep-all', text: '"미인정지각"은 뺄 수 없습니다. "자동 1OUT 유형"에 들어 있습니다. 먼저 거기에서 빼 주세요.' }),
+      el('div', { class: 'error', role: 'alert', style: 'margin-top:12px;word-break:keep-all', text: '"미인정지각" — 자동 1OUT 유형에 들어 있어 뺄 수 없습니다. 먼저 자동 1OUT 유형에서 빼 주세요.' }),
       UI.rowLink({ href: '#', text: '자동 1OUT 유형 열기' }), p('저장하지 않았습니다.')])],
     [{ text: '미리 보기', kind: 'primary' }]);
 });
@@ -192,14 +194,25 @@ def('a-set-subset', '관리자 · 설정', '값 하나 열기: 정해진 것 중
       card('고치기', [p('사전 특이사항 유형 11가지 가운데 고릅니다.')].concat(TYPES.map(function (t) { return checkRow(t, !!on[t]); })).concat([p('바꿔도 이미 기록된 OUT은 그대로입니다. 지금부터 확정하는 것만 달라집니다.')]))],
     [{ text: '미리 보기', kind: 'primary' }]);
 });
+def('a-set-days', '관리자 · 설정', '값 하나 열기: 요일 고르기(휴일 포함)', {}, function (root) {
+  var i = setItem('attendance.end_type_day_types');
+  setScreen(root, '관리자 화면 · 정해진 것 중 고르기의 두 번째 값. 선택지는 월~목·금·토·일·휴일 다섯 칸이다(결정 72). 하나도 고르지 않으면 어느 요일에도 종료 표시를 하지 않는다는 뜻이라 저장할 수 있고, 미리 보기에서 그렇게 말한다.', i.k,
+    [setHead(i), card('고치기', [checkRow('월~목', true), checkRow('금', false), checkRow('토', false), checkRow('일', false), checkRow('휴일', false)])],
+    [{ text: '미리 보기', kind: 'primary' }]);
+});
+def('a-set-locked', '관리자 · 설정', '여기서 고치지 않는 값', {}, function (root) {
+  var i = setItem('attendance.legend');
+  setScreen(root, '관리자 화면 · 이 화면에서 고치지 않는 값(출석부 범례). 목록에서는 회색 꼬리표 "여기서 고치지 않음", 열면 까닭 한 줄과 지금 값만 보이고 "고치기" 카드와 아래 바가 없다. 숨기지 않고 보여 주는 까닭: 설정 시트에는 있는 값이라 "어디 갔지?"가 되지 않게.', i.k,
+    [card(i.name, [notice('info', i.use), kvs([['지금 값', i.val]]), el('div', { style: 'margin-top:12px' }, [btn('목록으로')])])]);
+});
 def('a-set-pairs', '관리자 · 설정', '값 하나 열기: 짝 목록(유형 → 짧은 이름)', {}, function (root) {
   var i = setItem('exception.type_short');
   var list = TYPES.concat(['대회 참가']), shorts = SHORT.concat(['']);
   setScreen(root, '관리자 화면 · 짝 목록. 왼쪽 유형은 "사전 특이사항 유형"에서 오므로 여기서는 못 바꾸고, 오른쪽 짧은 이름만 고친다. 비어 있는 짝은 무엇으로 찍히는지 알려 준다. 두 글자를 넘으면 칸에서 잘린다는 것을 미리 말한다.', i.k,
     [setHead(i, '11쌍 · 비어 있는 것 1개', '11쌍(기본 목록)'),
       card('고치기', [p('출석부 칸에는 두 글자까지 들어갑니다. 유형을 더하거나 빼려면 "사전 특이사항 유형"에서 합니다.'),
-        el('div', {}, list.map(function (t, n) { return el('div', { class: 'pair' }, [el('span', { text: t }), el('input', { type: 'text', value: shorts[n], maxlength: '2', 'aria-label': t + '의 짧은 이름', placeholder: '대회' })]); })),
-        p('"대회 참가"는 짧은 이름이 비어 있어 앞 두 글자("대회")로 찍힙니다.')])],
+        el('div', {}, list.map(function (t, n) { return el('div', { class: 'pair' }, [el('span', { text: t }), el('input', { type: 'text', value: shorts[n], maxlength: '2', 'aria-label': t + '의 짧은 이름', placeholder: '두 글자' })]); })),
+        p('"대회 참가"는 짧은 이름이 비어 있어 출석부에 "대회 참가" 그대로 찍힙니다. 칸이 좁아 글자가 작아지거나 잘릴 수 있습니다.')])],
     [{ text: '미리 보기', kind: 'primary' }]);
 });
 def('a-set-number', '관리자 · 설정', '값 하나 열기: 숫자', {}, function (root) {
