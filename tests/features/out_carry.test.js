@@ -64,6 +64,10 @@ test('1학기 말 2OUT → 여름방학: 방학 명단에 없는 학생도 퇴�
   const base = { studentId: x.mine.id, type: x.typeOf(x.mine), requestedAt: '2027-07-20T09:30:00', dinner: '중단', docSubmitted: false, outDismissal: true };
   const tryEff = (eff) => { const i = Object.assign({ effectiveDate: eff }, base); const p = call(x, ADMIN, 'previewMove', i); return call(x, ADMIN, 'saveMove', i, p.expect || ''); };
   const ok = tryEff('2027-07-21'); assert.strictEqual(ok.ok, true, JSON.stringify(ok));
+  // 방학 명단에 없는 학생도 입퇴실 확인서가 나온다(진짜 양식, PDF 변환만 흉내). 담당은 지난 기간 담당, 2OUT 사유는 종이에 적지 않는다
+  let paper = ''; const pdf = plain(x.env.as(ADMIN, (c) => { c.sheetMakePdf_ = (h) => { paper = h; return { getBytes: () => [37, 80, 68, 70] }; }; return c.getMoveConfirmPdf(ok.id); }));
+  assert.strictEqual(pdf.ok, true, JSON.stringify(pdf));
+  assert.ok(paper.includes(x.mine.name) && !/2OUT/.test(paper), '이름이 있고 2OUT은 없다');
   assert.ok(x.env.rows('status_changes').some((c) => c.student_id === x.mine.id && c.item === '학사' && c.value === '퇴실' && c.reason === '2OUT 퇴실' && c.effective_date === '2027-07-21'));
   // 퇴실이 잡히면 지난 기간 퇴실 대상도 끝난다
   assert.strictEqual(rowOf(targets(x, ADMIN), x.mine), undefined);

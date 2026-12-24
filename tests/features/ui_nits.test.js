@@ -245,3 +245,9 @@ test('C57 결과 정리 화면: 볼 수만 있는 사람(canEdit false)은 탭 �
   assert.ok(/text: c && c\[1\] \|\| !canEditNow\(\) \? '보기' : '결과 입력'/.test(s), '줄 단추');
   assert.ok(/결과 입력은 출결 담당·관리자 선생님만 합니다/.test(s) && /보기 전용입니다\. 결과 입력은 출결 담당·관리자 선생님이 합니다/.test(s), '열린 창·머리 안내는 그대로');
 });
+
+test('C56 입퇴실 화면: 명단이 비어 있어도 저장한 뒤 [확인서 인쇄] 카드가 먼저 나온다(빈 명단 안내에서 끝나기 전에 그린다)', () => {
+  const s = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'ui', 'screen_moves.html'), 'utf8');
+  const card = s.indexOf("if (savedMove) body.appendChild(savedCard(savedMove.text, 'getMoveConfirmPdf'"), empty = s.indexOf('if (!ctx.students.length && !dismiss)');
+  assert.ok(card > 0 && empty > 0 && card < empty, '저장 카드가 빈 명단 검사보다 앞');
+});
