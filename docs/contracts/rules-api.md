@@ -178,6 +178,7 @@ function ttTransition_(rows, studentId, month, action, ctx)
         // action 'submit'|'withdraw'|'agree'|'unagree'|'confirm'|'unconfirm'|'parentReturn'|'teacherReturn'|'teacherEnter'(R24), ctx = {now, entries, window, reason}
         // → {ok, reason, add:[fixed_schedules 행(id 없음)], update:[{id, set}], cancel:[id], warnings, returned:{by, reason}|null}
 function ttCopyPrevious_(rows, studentId, month) // [지난달 시간표 그대로 가져오기] → {entries(제출 초안), fromMonth:'yyyy-MM'|''}
+function ttMonthSlots_(month, ctx)            // (R34) ctx = {terms, blocks, defaults, fallbackType} → {slots:{요일:[{seq, start, end}]}, mixed, changeDate, notice}
 function ttMissing_(rows, studentIds, month)    // → 그 달 살아 있는 행이 없거나 반려인 학생 id
 
 // src/rules/Stage6Rules.gs (R24, 6단계 공개 판정표 — 결정 89~97) — DateRules·AttendanceRules(attTypeBase_)를 부른다
@@ -620,3 +621,10 @@ function userClass_(v)                         // 담임 반 '1 - 03' → '1-3',
 - `statusRowOn_`(→ `statusOn_`·`isActiveOn_`·`tempLeaveOn_` 등 51곳)은 이제 `statusIndex_`로 그 학생·항목의 행만 본다. 묶음은 배열마다 한 번 만들어 보이지 않는 속성 `__statusIdx`(열거·JSON에 나오지 않음)로 붙이고, **배열 길이가 바뀌면 다시 만든다**(push로 행 추가). `readAll_`은 쓰기마다 새 배열을 돌려주므로(`invalidate_`) 시트에서 읽은 배열은 늘 맞다. 묶음 안의 행은 부를 때마다 상태·적용일·학생·항목을 다시 보므로, 행의 칸을 그 자리에서 바꿔도 결과가 맞다. 얼린 배열은 묶음을 붙이지 않고 그때 만든다.
 - ASSUMPTION: 같은 길이로 원소를 바꿔 끼우거나 다른 학생·항목의 행을 그 자리에서 이 학생·항목으로 바꾸는 코드는 없다(src 전체 확인 — 바꾸려면 새 배열을 넘긴다).
 - 결과는 옛 구현과 같다: `tests/rules/status_index.test.js`가 무작위 입력 600개 × 6질의(빈칸·공백·숫자 id·틀린 날짜·공백 일시·취소·요청 행)와 push·칸 바꿈·새 배열 뒤를 옛 구현과 같은 행 객체인지 견준다.
+
+## 동작 메모(R34, 2026-12-24) — 시간표에서 고를 블록(T13 점검 1번)
+
+- 시간표 행(`fixed_schedules.blocks`)은 블록 번호가 아니라 **시각**을 저장하고, 출석부는 그날 블록과 시각이 겹치면 학·가로 찍는다(`blockSpecCovers_`). 그 달 내내 요일마다 적용된다.
+- `ttMonthSlots_`: 화면에서 고를 요일별 블록 = 그 달의 첫 그 요일 날짜의 **출석부 블록**(`resolveDayPlan_` 그대로 — 방학 블록이 없으면 학기 블록, 종료 시각 뒤 블록 빼기). 규칙을 두 곳에 적지 않는다. 전에는 `Timetable.gs ttcSlots_`가 '1일의 기간 종류' 블록만 골라, 방학 블록을 따로 두지 않는 기본 자료에서 8·1·2월(1일이 방학)이 0개였다.
+- 달 가운데서 기간 종류가 바뀌고(학기 ↔ 방학) 바뀐 뒤 어느 요일의 블록이 달라지면 `mixed` true, `changeDate` = 종류가 바뀌는 첫 날, `notice` = '이 달은 8월 17일부터 자습 시간이 바뀝니다. 담당 선생님께 알려 주세요.'(화면 한 줄, 연결은 C 세션). 블록이 같으면 안내하지 않는다. 그런 달의 뒤쪽 날짜는 담당교사 대신 입력(결정 84, 입력한 날부터 적용)으로 맞추는 것을 권장안으로 두었다(선생님 확인 중).
+- 기간 밖의 날짜는 `fallbackType`(부르는 쪽: 지금 기간 종류)으로 본다.

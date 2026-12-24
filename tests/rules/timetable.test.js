@@ -2,7 +2,7 @@
 const assert = require('assert');
 const { test, loadGs, plain } = require('../helpers/harness');
 
-const ctx = loadGs(['src/rules/DateRules.gs', 'src/rules/AttendanceRules.gs', 'src/rules/TimetableRules.gs']);
+const ctx = loadGs(['src/Schema.gs', 'src/rules/DateRules.gs', 'src/rules/ScheduleRules.gs', 'src/rules/AttendanceRules.gs', 'src/rules/TimetableRules.gs']);
 const W = { startDay: '25', endDay: 'last' };
 
 test('ttSubmitWindow_: 25일~말일에 다음 달 시간표, 기간 밖이면 다음 기간과 이유', () => {
@@ -318,4 +318,38 @@ test('effectiveFixedRows_(결정 84): 달 중간 대신 입력은 입력한 날�
   assert.deepStrictEqual(eff(noTs, '2027-04-05'), ['화학'], '취소 시각을 모르면 그 행은 없던 것으로');
   // 지난달 가져오기는 앞 달 말일 기준(달 중간 대신 입력 반영)
   assert.deepStrictEqual(plain(ctx.ttCopyPrevious_(rows, 's1', '2027-05')), { entries: [{ weekday: '금', blocks: '19:00-22:00', code: '학' }], fromMonth: '2027-04' });
+});
+
+// R34(T13 점검 1번): 학기·방학이 바뀌는 달의 고를 블록
+const TERMS = [{ type: '학기', start_date: '2027-03-02', end_date: '2027-07-17' }, { type: '방학', start_date: '2027-07-18', end_date: '2027-08-16' },
+  { type: '학기', start_date: '2027-08-17', end_date: '2028-01-05' }, { type: '방학', start_date: '2028-01-06', end_date: '2028-02-28' }];
+const DEFAULTS = { mon_thu: { start: '18:00', end: '23:50' }, fri: { start: '18:00', end: '23:00' }, sat: { start: '09:00', end: '17:00' }, sun: { start: '14:00', end: '22:00' } };
+const keys = (bl) => bl.map((b) => b.start + '-' + b.end).join(',');
+
+test('ttMonthSlots_: 방학 블록이 없으면(기본 자료) 8·12·1·2월에도 고를 블록 = 그 요일 출석부 블록(resolveDayPlan_), 안내 없음', () => {
+  const blocks = ctx.defaultBlockRows_();
+  ['2027-08', '2027-12', '2028-01', '2028-02'].forEach((mo) => {
+    const r = plain(ctx.ttMonthSlots_(mo, { terms: TERMS, blocks, defaults: DEFAULTS }));
+    assert.deepStrictEqual([r.mixed, r.changeDate, r.notice], [false, '', ''], mo);
+    plain(ctx.TT_WEEKDAYS).forEach((w) => {
+      const first = Array.from({ length: 28 }, (_, i) => mo + '-' + String(i + 1).padStart(2, '0')).find((d) => ctx.ymdWeekdayKo_(d) === w);
+      const tt = TERMS.find((t) => first >= t.start_date && first <= t.end_date).type;
+      const sheet = plain(ctx.resolveDayPlan_(first, { termType: tt, blocks, defaults: DEFAULTS }).blocks);
+      assert.ok(sheet.length > 0, mo + ' ' + w + ' 블록이 있다');
+      assert.strictEqual(keys(r.slots[w]), keys(sheet), mo + ' ' + w + ' 출석부 블록과 같다');
+    });
+  });
+  assert.deepStrictEqual(plain(ctx.ttMonthSlots_('2027-08', { terms: TERMS, blocks, defaults: DEFAULTS }).slots['월'])[0], { seq: 1, start: '18:00', end: '20:00' });
+});
+
+test('ttMonthSlots_: 달 가운데서 기간 종류가 바뀌고 블록이 달라지면 mixed + 바뀌는 날 + 안내 한 줄, 블록은 1일 쪽 기간', () => {
+  const vac = [['09:00', '12:00'], ['13:00', '17:00'], ['18:00', '21:00']].map((b, i) => ({ term_type: '방학', day_type: 'mon_thu', seq: String(i + 1), start: b[0], end: b[1], status: '유효' }));
+  const blocks = ctx.defaultBlockRows_().concat(vac);
+  const r = plain(ctx.ttMonthSlots_('2027-08', { terms: TERMS, blocks, defaults: DEFAULTS }));
+  assert.deepStrictEqual([r.mixed, r.changeDate, r.notice], [true, '2027-08-17', '이 달은 8월 17일부터 자습 시간이 바뀝니다. 담당 선생님께 알려 주세요.']);
+  assert.strictEqual(keys(r.slots['월']), '09:00-12:00,13:00-17:00,18:00-21:00', '8월 2일(방학) 월요일 블록');
+  assert.strictEqual(ctx.ttMonthSlots_('2027-07', { terms: TERMS, blocks, defaults: DEFAULTS }).mixed, true, '7월 18일부터 방학');
+  assert.strictEqual(ctx.ttMonthSlots_('2027-09', { terms: TERMS, blocks, defaults: DEFAULTS }).mixed, false, '기간이 안 바뀌는 달');
+  assert.strictEqual(ctx.ttMonthSlots_('2027-10', { terms: [], blocks, defaults: DEFAULTS, fallbackType: '방학' }).slots['월'][0].start, '09:00', '기간 밖이면 fallbackType');
+  assert.throws(() => ctx.ttMonthSlots_('2027-13', {}), /yyyy-MM/);
 });

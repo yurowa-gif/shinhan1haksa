@@ -256,3 +256,41 @@ function ttCopyPrevious_(rows, studentId, month) {
   // 옛 행이 지금 검사에 걸리면(손으로 고친 시트) 빈 초안 — 학생이 새로 고른다
   return { entries: v.ok ? v.rows : [], fromMonth: v.ok && eff.length ? ruleStr_(eff[0].month) : '' };
 }
+
+/**
+ * 시간표 화면에서 고를 요일별 출석 블록(R34, T13 점검 1번). 블록은 출석부와 같은 규칙(resolveDayPlan_ — 방학 블록이 없으면 학기 블록,
+ * 종료 시각 뒤 블록 빼기)으로 고른다: 요일마다 그 달의 첫 그 요일 날짜의 블록. 규칙을 두 곳에 적지 않는다.
+ * month 'yyyy-MM', ctx = {terms(운영 기간 행), blocks(blocks 탭 행), defaults(calDefaults_ 결과), fallbackType(기간 밖 날짜의 종류, 기본 '학기')}.
+ * → {slots:{월:[{seq, start, end}], …}, mixed, changeDate, notice}
+ *   mixed: 그 달 가운데서 기간 종류가 바뀌고(학기 ↔ 방학) 바뀐 뒤 어느 요일의 블록이 달라지면 true. changeDate = 종류가 바뀌는 첫 날.
+ *   notice: 화면에 한 줄로 쓸 글('이 달은 8월 17일부터 자습 시간이 바뀝니다. 담당 선생님께 알려 주세요.'), mixed가 아니면 ''.
+ * 출석부는 저장한 시각을 그날 블록과 겹침으로 맞추므로(blockSpecCovers_), 바뀐 뒤의 날에는 고른 칸과 다르게 찍힐 수 있다 — 그래서 알린다.
+ */
+function ttMonthSlots_(month, ctx) {
+  var mo = ruleStr_(month);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo)) throw new Error('month는 yyyy-MM이어야 합니다: ' + month);
+  var c = ctx || {}, fb = ruleStr_(c.fallbackType) || '학기';
+  var typeOn = function (d) {
+    var hit = null;
+    (c.terms || []).forEach(function (t) {
+      var s = ruleStr_(t && t.start_date), e = ruleStr_(t && t.end_date);
+      if (!s || !e || d < s || d > e) return;
+      if (!hit || s >= ruleStr_(hit.start_date)) hit = t;
+    });
+    return hit ? ruleStr_(hit.type) || fb : fb;
+  };
+  var keyOf = function (blocks) { return blocks.map(function (b) { return b.start + '-' + b.end; }).join(','); };
+  var dim = ymdDaysInMonth_(Number(mo.slice(0, 4)), Number(mo.slice(5, 7)));
+  var slots = {}, rep = {}, firstType = typeOn(mo + '-01'), changeDate = '', differs = false;
+  for (var i = 1; i <= dim; i++) {
+    var d = mo + '-' + ymdPad2_(i), w = ymdWeekdayKo_(d), tt = typeOn(d);
+    var blocks = resolveDayPlan_(d, { termType: tt, blocks: c.blocks, defaults: c.defaults }).blocks
+      .map(function (b) { return { seq: b.seq, start: b.start, end: b.end }; });
+    if (!rep[w]) { rep[w] = keyOf(blocks); slots[w] = blocks; }
+    if (tt !== firstType && !changeDate) changeDate = d;
+    if (changeDate && keyOf(blocks) !== rep[w]) differs = true;
+  }
+  var mixed = !!changeDate && differs;
+  return { slots: slots, mixed: mixed, changeDate: mixed ? changeDate : '',
+    notice: mixed ? '이 달은 ' + ymdKo_(changeDate).replace(/\(.\)$/, '') + '부터 자습 시간이 바뀝니다. 담당 선생님께 알려 주세요.' : '' };
+}

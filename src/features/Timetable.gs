@@ -27,18 +27,11 @@ function ttcLoad_() {
 
 function ttcMonthKo_(m) { return (+m.slice(5, 7)) + '월'; }
 
-/** 그 달 요일별 출석 블록(① ② …) — 학기·방학 종류는 그 달 1일이 속한 기간(없으면 지금 기간). */
+/** 그 달 요일별 출석 블록(① ② …)과 기간이 바뀌는 달의 안내 — 규칙 ttMonthSlots_(출석부와 같은 resolveDayPlan_)가 정한다(R34). */
 function ttcSlots_(month) {
-  var term = termOnDate_(month + '-01') || getCurrentTerm_(), tt = term ? String(term.type || '').trim() : '';
-  var blocks = readAll_('blocks').filter(function (b) { return String(b.status || '').trim() !== '취소' && String(b.term_type || '').trim() === tt; });
-  var out = {};
-  TT_WEEKDAYS.forEach(function (w) {
-    var dt = attWeekdayBaseType_(w);
-    out[w] = blocks.filter(function (b) { return String(b.day_type || '').trim() === dt; })
-      .sort(function (a, b) { return hmNorm_(a.start) < hmNorm_(b.start) ? -1 : 1; })
-      .map(function (b, i) { return { seq: i + 1, start: hmNorm_(b.start), end: hmNorm_(b.end) }; });
-  });
-  return out;
+  var cur = getCurrentTerm_();
+  return ttMonthSlots_(month, { terms: readAll_('terms'), blocks: readAll_('blocks'), defaults: calDefaults_(readAll_('settings', 'config')),
+    fallbackType: cur ? String(cur.type || '').trim() : '' });
 }
 
 /** 그 달 살아 있는 학·가 행(없음 행 제외) → 화면용 [{weekday, blocks, code}] */
@@ -88,12 +81,13 @@ function ttcWindow_(today) {
 /** 이 학생·달의 화면용 상태 묶음(학생·학부모·교사가 같이 쓴다). 이메일은 없다. */
 function ttcView_(rows, sid, month) {
   var st = ttMonthState_(rows, sid, month), live = st.rows;
+  var ms = ttcSlots_(month);
   var sub = live.reduce(function (a, r) { return a || ruleStr_(r.submitted_at); }, '');
   var agr = live.reduce(function (a, r) { return a || ruleStr_(r.parent_agreed_at); }, '');
   var con = live.reduce(function (a, r) { return a || ruleStr_(r.teacher_confirmed_at); }, '');
   var tokenIds = live.map(function (r) { return r.id + '|' + ruleStr_(r.status) + '|' + ruleStr_(r.updated_at); }).sort().join(';');
   return { month: month, monthKo: ttcMonthKo_(month), status: st.status, enteredBy: st.enteredBy, token: dtyHash_(st.status + '#' + tokenIds), entries: ttcEntries_(rows, sid, month), submittedKo: ttcDateKo_(sub), agreedKo: ttcDateKo_(agr), confirmedKo: ttcDateKo_(con),
-    returned: ttcReturnInfo_(sid, month, st.status), slots: ttcSlots_(month) };
+    returned: ttcReturnInfo_(sid, month, st.status), slots: ms.slots, slotsNotice: ms.notice, slotsChangeDate: ms.changeDate };
 }
 
 /** 계획(ttTransition_ 결과)을 쓴다. 새 행을 먼저 쓰고 옛 행을 취소한다. 락 안에서 부른다. */
