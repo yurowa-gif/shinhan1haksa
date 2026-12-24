@@ -220,3 +220,16 @@ test('전 담당 문구(C53 후속): 타임라인 머리 "지금 담당", 상담
   assert.ok(/v\.kind === 'former' \? '지금 담당 ' : '담당 '/.test(ui('screen_timeline.html')), '전 담당 머리 지금 담당');
   assert.ok(/담당했던 기간에는 상담 기록이 없습니다/.test(ui('screen_counsel.html')) && /담당했던 기간 상담 /.test(ui('screen_counsel.html')) && /담당했던 기간에는 올라온 탐구 기록이 없습니다/.test(ui('screen_inquirystudent.html')), '빈 문구');
 });
+
+test('C55 교사 계정 화면(정적): 켜진/꺼진 보기, 역할 설명 한 줄, 못 하는 것은 꺼 두고 까닭을 적음, 끄기 확인 시트 숫자·다시 켜기, 지우기 없음, 이메일은 추가 뒤 못 바꿈, 홈 링크', () => {
+  const ui = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'ui', f), 'utf8');
+  const s = ui('screen_users.html');
+  assert.ok(/'켜진 계정 '/.test(s) && /'꺼진 계정 '/.test(s) && /학생·학부모 계정은 여기에 없습니다/.test(s) && /명단 올리기 열기/.test(s), '목록');
+  assert.ok(/모든 화면을 보고, 설정과 계정을 바꿉니다\./.test(s) && /근무표를 짜고, 교대 알림을 받습니다\./.test(s) && /자기 반 학사생을 보고 특이사항을 요청합니다\./.test(s), '역할 설명');
+  assert.ok(/관리자가 한 분뿐이라 뺄 수 없습니다/.test(s) && /내 계정은 내가 끌 수 없습니다/.test(s) && /offBtn\.disabled = true/.test(s), '못 하는 것은 꺼 두고 까닭');
+  assert.ok(/title: '계정 끄기'/.test(s) && /var lines = p\.warnings\.slice\(\)/.test(s) && /기록은 지워지지 않고, 다시 켤 수 있습니다/.test(s) && /다시 켜기/.test(s), '끄기 확인 시트·다시 켜기');
+  assert.ok(/추가한 뒤에는 바꿀 수 없습니다/.test(s) && !/deleteUser/.test(s), '이메일 고정·지우기 호출 없음');
+  assert.ok(/page=users'/.test(ui('home_admin.html')), '관리자 홈 전체 기능에 [교사 계정]');
+  assert.ok(/학생·학부모 계정 찾기/.test(s) && /findPortalAccount/.test(s) && /setPortalAccountActive/.test(s) && /끄면 이 계정으로 포털에 들어올 수 없습니다\. 기록은 그대로이고 다시 켤 수 있습니다/.test(s), '학생·학부모 계정 찾기 카드와 끄기 문구');
+  assert.ok(!/duty_manager|hall_teacher/.test(s.replace(/ROLE_HELP[\s\S]*?\};/, '')), '화면에 영어 역할 이름을 보이지 않는다(설명 표의 키만)');
+});

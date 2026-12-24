@@ -214,7 +214,7 @@ test('알림 메일(결정 49): 담당교사·담임(2OUT이면 관리자도)에
   const en = x.env.rows('enrollments').find((e) => e.term_id === x.term.id && e.student_id === x.mine.id);
   x.env.asOwner((c) => {
     c.addUser(R1, '실가짜담당', 'hall_teacher'); c.addUser(RA, '실가짜관리', 'admin');
-    c.addUser(RH, '실가짜담임', 'homeroom');
+    c.addUser(RH, '실가짜담임', 'homeroom', '1-1');
     c.updateRecord_('users', x.env.rows('users').find((u) => u.email === RH).id, { homeroom_class: x.mine.grade + '-' + x.mine.class_no }, ADMIN);
     c.updateRecord_('enrollments', en.id, { teacher_email: R1 }, ADMIN);
   });
