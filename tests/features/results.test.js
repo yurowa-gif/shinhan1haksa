@@ -16,7 +16,7 @@ function makeEnv(now) {
   const enr = (sid) => env.rows('enrollments').find((e) => e.term_id === term.id && e.student_id === sid);
   const a = students[2], b = students[3];
   env.asOwner((c) => {
-    c.addUser(RT, '실가짜담당', 'hall_teacher'); c.addUser(RH, '실가짜담임', 'homeroom');
+    c.addUser(RT, '실가짜담당', 'hall_teacher'); c.addUser(RH, '실가짜담임', 'homeroom', '1-1');
     c.updateRecord_('users', env.rows('users').find((u) => u.email === RH).id, { homeroom_class: a.grade + '-' + a.class_no }, ADMIN);
     c.updateRecord_('enrollments', enr(a.id).id, { teacher_email: RT }, ADMIN);
   });

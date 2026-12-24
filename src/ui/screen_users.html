@@ -121,6 +121,7 @@
       if (u.updatedAt) kids.push(el('div', { class: 'muted' }, [u.active ? '마지막으로 바꾼 사람' : '끈 사람']), el('div', { text: (u.updatedBy ? u.updatedBy + ' · ' : '') + whenKo(u.updatedAt) }));
       kids.push(backBtn);
       body.appendChild(el('div', { class: 'card' }, kids));
+      if (u.readOnly) { body.appendChild(el('div', { class: 'notice info', text: '학생·학부모 역할이 섞인 계정입니다. 이 화면에서는 고칠 수 없습니다. 학생·학부모 계정은 명단 올리기에서 관리합니다.' })); return; }
       if (!u.active) { drawOff(u); return; }
       // 역할 바꾸기
       var form = roleForm({ roles: u.roles, homeroomClass: u.homeroomClass }, { lastAdmin: u.lastAdmin });
@@ -143,17 +144,10 @@
       call('previewUser', input).then(function (p) {
         state.busy = false; btn.disabled = false;
         if (!p.ok) { fix.textContent = errText(p); return; }
-        if (p.blocks.length) { fix.textContent = p.blocks.join(' '); return; }
-        var lines = roleLossLines(p.facts);
-        if (!lines.length) { doSave(u, input, p.expect, u.name + '의 역할을 바꿨습니다. 다음에 화면을 열 때부터 반영됩니다.'); return; }
-        UI.confirmSheet({ title: '역할 바꾸기', lead: u.name, lines: lines, message: '저장할까요?', confirmText: '저장', danger: true, onconfirm: function () { doSave(u, input, p.expect, u.name + '의 역할을 바꿨습니다. 다음에 화면을 열 때부터 반영됩니다.'); } });
+        var done = u.name + '의 역할을 바꿨습니다. 다음에 화면을 열 때부터 반영됩니다.';
+        if (!p.warnings.length) { doSave(u, input, p.expect, done); return; }   // 규칙이 준 경고(유일한 출결·근무표 담당이 빠짐, 같은 반 담임이 이미 있음 등)는 확인 시트로
+        UI.confirmSheet({ title: '역할 바꾸기', lead: u.name, lines: p.warnings, message: '저장할까요?', confirmText: '저장', danger: true, onconfirm: function () { doSave(u, input, p.expect, done); } });
       }).catch(function (err) { state.busy = false; btn.disabled = false; fail(err); });
-    }
-    function roleLossLines(f) {   // 역할을 빼서 일을 할 사람이 없어지는 경우만(끌 때와 같은 모양)
-      var lines = [];
-      (f.onlyRoles || []).forEach(function (r) { lines.push((r === 'attendance' ? '출결 담당이 한 분도 없게 됩니다. 사전 특이사항을 확인할 사람이 없습니다.' : '근무표 담당이 한 분도 없게 됩니다. 근무표를 짤 사람이 없습니다.')); });
-      if (f.homeroomEmpty) lines.push(f.homeroomEmpty + ' 반에 담임이 없어집니다.');
-      return lines;
     }
     function doSave(u, input, expect, done) {
       state.busy = true;
@@ -166,13 +160,7 @@
     function askOff(u) {
       call('previewUser', payload(u, null, false)).then(function (p) {
         if (!p.ok) { UI.toast(errText(p), { kind: 'warn', ms: 5000 }); return; }
-        if (p.blocks.length) { UI.toast(p.blocks.join(' '), { kind: 'warn', ms: 6000 }); return; }
-        var f = p.facts, lines = [];
-        (f.onlyRoles || []).forEach(function (r) { lines.push(r === 'attendance' ? '출결 담당이 이 선생님 한 분뿐입니다. 끄면 사전 특이사항을 확인할 사람이 없습니다.' : '근무표 담당이 이 선생님 한 분뿐입니다. 끄면 근무표를 짤 사람이 없습니다.'); });
-        var work = [];
-        if (f.students) work.push('담당 학생 ' + f.students + '명');
-        if (f.dutyDays) work.push('앞으로 남은 근무 ' + f.dutyDays + '일');
-        if (work.length) lines.push(work.join(' · ') + '이 이 선생님 이름으로 남아 있습니다.');
+        var lines = p.warnings.slice();   // 맡은 일(유일한 출결·근무표 담당, 담당 학생 수, 남은 근무 일수)은 규칙이 문장으로 준다
         lines.push('끄면 이 계정으로 들어올 수 없습니다. 기록은 지워지지 않고, 다시 켤 수 있습니다.');
         UI.confirmSheet({ title: '계정 끄기', lead: u.name, lines: lines, message: '끌까요?', confirmText: '계정 끄기', danger: true,
           onconfirm: function () { doSave(u, payload(u, null, false), p.expect, u.name + ' 계정을 껐습니다.'); } });
@@ -215,11 +203,16 @@
         call('previewUser', input).then(function (p) {
           if (!p.ok) { state.busy = false; drawAddBar(false); show(p.errors); return; }
           if (!p.isNew) { state.busy = false; drawAddBar(false); show([{ field: 'email', message: '이미 있는 계정입니다. 그 계정을 열어 역할을 바꿔 주세요.' }]); return; }
-          return call('saveUser', input, p.expect).then(function (res) {
-            state.busy = false;
-            if (!res.ok) { drawAddBar(false); show(res.errors || []); return; }
-            UI.toast(input.name + ' 계정을 추가했습니다.'); state.mode = 'list'; state.tab = 'on'; state.sel = res.user ? res.user.id : ''; load();
-          });
+          var go = function () {
+            return call('saveUser', input, p.expect).then(function (res) {
+              state.busy = false;
+              if (!res.ok) { drawAddBar(false); show(res.errors || []); return; }
+              UI.toast(input.name + ' 계정을 추가했습니다.'); state.mode = 'list'; state.tab = 'on'; state.sel = res.user ? res.user.id : ''; load();
+            });
+          };
+          if (!p.warnings.length) return go();
+          state.busy = false; drawAddBar(false);
+          UI.confirmSheet({ title: '교사 추가', lead: input.name, lines: p.warnings, message: '추가할까요?', confirmText: '추가', onconfirm: function () { state.busy = true; drawAddBar(true); go().catch(function (err) { state.busy = false; drawAddBar(false); fail(err); }); } });
         }).catch(function (err) { state.busy = false; drawAddBar(false); fail(err); });
       }
       function drawAddBar(busy) { setBar([{ text: '목록으로', kind: 'secondary', onclick: function () { Nav.back(toList); } }, { text: busy ? '추가하는 중…' : '추가', kind: 'primary', disabled: busy, onclick: add }]); }

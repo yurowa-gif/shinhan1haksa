@@ -227,7 +227,7 @@ test('C55 교사 계정 화면(정적): 켜진/꺼진 보기, 역할 설명 한 
   assert.ok(/'켜진 계정 '/.test(s) && /'꺼진 계정 '/.test(s) && /학생·학부모 계정은 여기에 없습니다/.test(s) && /명단 올리기 열기/.test(s), '목록');
   assert.ok(/모든 화면을 보고, 설정과 계정을 바꿉니다\./.test(s) && /근무표를 짜고, 교대 알림을 받습니다\./.test(s) && /자기 반 학사생을 보고 특이사항을 요청합니다\./.test(s), '역할 설명');
   assert.ok(/관리자가 한 분뿐이라 뺄 수 없습니다/.test(s) && /내 계정은 내가 끌 수 없습니다/.test(s) && /offBtn\.disabled = true/.test(s), '못 하는 것은 꺼 두고 까닭');
-  assert.ok(/title: '계정 끄기'/.test(s) && /담당 학생 '/.test(s) && /앞으로 남은 근무 '/.test(s) && /기록은 지워지지 않고, 다시 켤 수 있습니다/.test(s) && /다시 켜기/.test(s), '끄기 확인 시트·다시 켜기');
+  assert.ok(/title: '계정 끄기'/.test(s) && /var lines = p\.warnings\.slice\(\)/.test(s) && /기록은 지워지지 않고, 다시 켤 수 있습니다/.test(s) && /다시 켜기/.test(s), '끄기 확인 시트·다시 켜기');
   assert.ok(/추가한 뒤에는 바꿀 수 없습니다/.test(s) && !/deleteUser/.test(s), '이메일 고정·지우기 호출 없음');
   assert.ok(/page=users'/.test(ui('home_admin.html')), '관리자 홈 전체 기능에 [교사 계정]');
   assert.ok(!/duty_manager|hall_teacher/.test(s.replace(/ROLE_HELP[\s\S]*?\};/, '')), '화면에 영어 역할 이름을 보이지 않는다(설명 표의 키만)');
