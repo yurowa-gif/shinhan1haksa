@@ -353,3 +353,11 @@ test('ttMonthSlots_: 달 가운데서 기간 종류가 바뀌고 블록이 달�
   assert.strictEqual(ctx.ttMonthSlots_('2027-10', { terms: [], blocks, defaults: DEFAULTS, fallbackType: '방학' }).slots['월'][0].start, '09:00', '기간 밖이면 fallbackType');
   assert.throws(() => ctx.ttMonthSlots_('2027-13', {}), /yyyy-MM/);
 });
+
+test('ttMonthSlots_: 1일 쪽 요일 블록이 비어도(종료 시각 뒤 방학 블록) 그 빈 목록을 지키고, 바뀐 뒤 블록이 생기면 mixed', () => {
+  const late = [{ term_type: '방학', day_type: 'mon_thu', seq: '1', start: '23:50', end: '23:59', status: '유효' }]; // 종료(23:50) 뒤 → 뺀다
+  const blocks = ctx.defaultBlockRows_().concat(late);
+  const r = plain(ctx.ttMonthSlots_('2027-08', { terms: TERMS, blocks, defaults: DEFAULTS }));
+  assert.deepStrictEqual(r.slots['월'], [], '8월 2일(방학) 월요일은 블록 없음 — 학기 블록으로 덮지 않는다');
+  assert.deepStrictEqual([r.mixed, r.changeDate], [true, '2027-08-17']);
+});
