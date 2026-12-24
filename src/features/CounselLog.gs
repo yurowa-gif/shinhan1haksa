@@ -107,8 +107,8 @@ function getCounselNotes(studentId) {
   var term = getCurrentTerm_(), enr = readAll_('enrollments');
   var names = {};
   readAll_('users').forEach(function (u) { names[normalizeEmail_(u.email)] = String(u.name || ''); });
-  var mine = cnlIsMine_(user, enr, term, sid), terms = readAll_('terms');
-  var notes = readAll_('counsel_notes', 'counsel').filter(function (n) { return ruleStr_(n.student_id) === sid && cnlRowVisible_(user, student, n, enr, terms); })
+  var mine = cnlIsMine_(user, enr, term, sid), terms = readAll_('terms'), outCtx = cnlOutCtx_(terms);
+  var notes = readAll_('counsel_notes', 'counsel').filter(function (n) { return ruleStr_(n.student_id) === sid && cnlRowVisible_(user, student, n, enr, terms, outCtx); })
     .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.created_at < b.created_at ? 1 : -1); })
     .map(function (n) {
       var fixed = String(n.type).trim() === CNS_TYPE_OUT2, live = ruleRowLive_(n), author = normalizeEmail_(n.teacher_email) === user.email;
@@ -146,9 +146,32 @@ function cnlCanView_(user, student) {
  * 이 상담 한 건을 이 교사가 보는가(결정 97·104, 기록마다). 그 상담 날짜가 속한 기간(counsel_notes에는 term_id 열이 없다)의 담당이었거나 지금 담당이면 담당,
  * 아니면 관리자·담임(자기 반)으로, 그도 아니면 못 본다. 순서는 crqViewer_와 같다(본인 > 담당 > 관리자 > 담임) — 관리자이면서 담당인 계정도 '담당'으로 본다.
  */
-function cnlRowVisible_(user, student, note, enrollments, terms) {
+function cnlRowVisible_(user, student, note, enrollments, terms, outCtx) {
   var t = termOnDate_(ruleStr_(note.date), terms);
-  return crqViewer_(user, student, t ? t.id : '', enrollments).role !== 'none';
+  if (crqViewer_(user, student, t ? t.id : '', enrollments).role !== 'none') return true;
+  // 결정 109(총괄): 유형이 '2OUT 학부모 면담'이고 연결 OUT이 있는 행만의 예외 — 연결 OUT이 앞 기간 것(지난 기간 퇴실 대상)이면 outMeetingTeacher_의
+  // 교사(상담 날짜의 기간 명단에 담당이 있으면 그 교사, 없으면 지난 기간 담당)가 읽는다. 일반 상담일지·학생·학부모 공개 범위·담임 범위는 그대로
+  if (!outCtx || !t || String(note.type).trim() !== CNS_TYPE_OUT2 || !ruleStr_(note.linked_violation_id) || !hasRole_(user, 'hall_teacher')) return false;
+  var linked = outCtx.termOfOut(note, t);
+  return !!linked && linked !== String(t.id) && outMeetingTeacher_(enrollments, student.id, t.id, linked).email === user.email;
+}
+
+/**
+ * 연결 OUT이 어느 기간 것인지 알아내는 읽기(요청 하나에 기간마다 한 번만, 행마다 읽지 않는다): 상담 날짜의 기간과 그 바로 앞 기간의 violations만 본다.
+ * → {termOfOut(note, 상담 날짜의 기간 행) → 기간 id | ''}
+ */
+function cnlOutCtx_(terms) {
+  var ids = {};
+  var of = function (t) {
+    if (!ids[t.id]) { var m = {}; vioViolations_(t).forEach(function (v) { m[String(v.id)] = true; }); ids[t.id] = m; }
+    return ids[t.id];
+  };
+  return { termOfOut: function (note, t) {
+    var linked = ruleStr_(note.linked_violation_id);
+    if (of(t)[linked]) return String(t.id);
+    var prev = (terms || []).filter(function (x) { return x.id !== t.id && ruleStr_(x.start_date) < ruleStr_(t.start_date); }).sort(function (a, b) { return ruleStr_(a.start_date) < ruleStr_(b.start_date) ? 1 : -1; })[0];
+    return prev && of(prev)[linked] ? String(prev.id) : '';
+  } };
 }
 
 /**
@@ -169,11 +192,11 @@ function getCounselRoster() {
     seen[s.id] = true;
     if (cnlCanView_(user, s)) list.push(s);
   });
-  var count = {}, last = {}, enr = readAll_('enrollments'), terms = readAll_('terms');
+  var count = {}, last = {}, enr = readAll_('enrollments'), terms = readAll_('terms'), outCtx = cnlOutCtx_(terms);
   readAll_('counsel_notes', 'counsel').forEach(function (n) {
     if (!ruleRowLive_(n)) return;
     var id = ruleStr_(n.student_id), d = String(n.date || '');
-    if (!byId[id] || !cnlRowVisible_(user, byId[id], n, enr, terms)) return;   // 기록마다: 지난 기간 담당은 자기 담당이던 기간의 상담만 센다
+    if (!byId[id] || !cnlRowVisible_(user, byId[id], n, enr, terms, outCtx)) return;   // 기록마다: 지난 기간 담당은 자기 담당이던 기간의 상담만 센다
     count[id] = (count[id] || 0) + 1;
     if (d > (last[id] || '')) last[id] = d;
   });
