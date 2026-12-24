@@ -82,11 +82,11 @@ test('저장 입력 검사((가정) 면담은 학생당 하나 포함): 1건뿐�
   assert.deepStrictEqual(call(y, ADMIN, 'confirmOutDismissal', y.mine.id), { ok: false, reason: '이미 퇴실' });
 });
 
-test('거부: 담당이 아닌 학사 교사·출결 담당·근무교사·관리자·담임·학생·학부모의 saveOutMeeting은 denied:counsel.save, 행 0', () => {
+test('거부: 담당이 아닌 학사 교사·출결 담당·근무교사·관리자·담임·학생·학부모의 saveOutMeeting은 denied:counsel.out2.save, 행 0', () => {
   const x = makeEnv();
   x.two(x.mine);
   x.env.asOwner((c) => c.appendRecord_('duty_slots', { date: TODAY, slot: '21:30조', end_time: '21:30', original_email: T2, actual_email: T2, swapped_at: '', swapped_by: '', status: '유효', memo: '' }, ADMIN));
-  for (const who of [T2, ATT, ADMIN, HOMEROOM, STUDENT, PARENT, DUTY]) x.env.expectDenied(who, 'counsel.save', 'saveOutMeeting', { studentId: x.mine.id, date: TODAY, content: MARK });
+  for (const who of [T2, ATT, ADMIN, HOMEROOM, STUDENT, PARENT, DUTY]) x.env.expectDenied(who, 'counsel.out2.save', 'saveOutMeeting', { studentId: x.mine.id, date: TODAY, content: MARK });
   assert.strictEqual(x.notes().length, 0);
 });
 
@@ -95,7 +95,7 @@ test('cancelOutMeeting(결정 108): 지금 담당교사·관리자가 취소(쓴
   x.two(x.mine);
   meet(x, T1);
   const note = x.notes()[0];
-  x.env.expectDenied(T2, 'counsel.save', 'cancelOutMeeting', note.id, '담당이 아닌 교사');   // 역할은 맞고 학생 범위(락 안)에서 거부
+  x.env.expectDenied(T2, 'counsel.out2.cancel', 'cancelOutMeeting', note.id, '담당이 아닌 교사');   // 역할은 맞고 학생 범위(락 안)에서 거부
   for (const who of [ATT, HOMEROOM, STUDENT, PARENT, DUTY]) x.env.expectDenied(who, 'counsel.out2.cancel', 'cancelOutMeeting', note.id, '취소 시도');
   assert.strictEqual(x.notes()[0].status, '유효');
   assert.strictEqual(call(x, T1, 'cancelOutMeeting', note.id, 'x').ok, false, '사유 1자');
@@ -132,7 +132,7 @@ test('결정 108: 지금 담당교사는 옛 담당이 쓴 면담도 취소한�
   const note = x.notes()[0];
   const en = x.env.rows('enrollments').find((e) => e.term_id === x.term.id && e.student_id === x.mine.id);
   x.env.asOwner((c) => c.updateRecord_('enrollments', en.id, { teacher_email: T2 }, ADMIN));   // 담당이 T2로 바뀜
-  x.env.expectDenied(T1, 'counsel.save', 'cancelOutMeeting', note.id, '옛 담당이 취소');
+  x.env.expectDenied(T1, 'counsel.out2.cancel', 'cancelOutMeeting', note.id, '옛 담당이 취소');
   assert.strictEqual(x.notes()[0].status, '유효');
   // 옛 작성자 계정이 꺼졌어도 지금 담당교사는 취소할 수 있다
   const u = x.env.rows('users').find((r) => r.email === T1);
@@ -146,7 +146,7 @@ test('결정 108: 오늘 근무교사라는 이유로 통과하지 않는다 · 
   x.two(x.mine); meet(x, T1);
   const note = x.notes()[0];
   x.env.asOwner((c) => c.appendRecord_('duty_slots', { date: TODAY, slot: '21:30조', end_time: '21:30', original_email: T2, actual_email: T2, swapped_at: '', swapped_by: '', status: '유효', memo: '' }, ADMIN));
-  x.env.expectDenied(T2, 'counsel.save', 'cancelOutMeeting', note.id, '근무교사');
+  x.env.expectDenied(T2, 'counsel.out2.cancel', 'cancelOutMeeting', note.id, '근무교사');
   const y = makeEnv(); y.two(y.mine); meet(y, T1);
   y.env.asOwner((c) => c.appendRecord_('status_changes', { student_id: y.mine.id, item: '학사', value: '퇴실', effective_date: '2027-03-10', reason: '2OUT 퇴실', memo: '[2OUT] out:x note:' + y.notes()[0].id, status: '유효' }, ADMIN));
   assert.strictEqual(call(y, ADMIN, 'cancelOutMeeting', y.notes()[0].id, '관리자도 퇴실 근거는 못 지움').ok, false);
@@ -248,7 +248,7 @@ test('(가정) 재입실: 2OUT 퇴실 뒤 다시 입실하면 옛 면담으로 �
   assert.strictEqual(call(x, ADMIN, 'confirmOutDismissal', x.mine.id).ok, true);
 });
 
-test('면담 칸·취소 범위: 오늘 근무교사는 못 보고, 학사 교사+출결 계정도 담당이 아니면 비고, 담당이 바뀐 뒤 옛 담당의 취소는 denied:counsel.save, 학생·학부모·근무표 담당자는 denied:counsel.out2.cancel', () => {
+test('면담 칸·취소 범위: 오늘 근무교사는 못 보고, 학사 교사+출결 계정도 담당이 아니면 비고, 담당이 바뀐 뒤 옛 담당의 취소는 denied:counsel.out2.cancel, 학생·학부모·근무표 담당자는 denied:counsel.out2.cancel', () => {
   const x = makeEnv();
   x.two(x.mine); meet(x, T1);
   const note = x.notes()[0];
@@ -260,7 +260,7 @@ test('면담 칸·취소 범위: 오늘 근무교사는 못 보고, 학사 교�
   for (const who of [STUDENT, PARENT, DUTY]) x.env.expectDenied(who, 'counsel.out2.cancel', 'cancelOutMeeting', note.id, '취소 시도');
   const en = x.env.rows('enrollments').find((e) => e.term_id === x.term.id && e.student_id === x.mine.id);
   x.env.asOwner((c) => c.updateRecord_('enrollments', en.id, { teacher_email: T2 }, ADMIN));
-  x.env.expectDenied(T1, 'counsel.save', 'cancelOutMeeting', note.id, '담당이 바뀐 뒤 취소');
+  x.env.expectDenied(T1, 'counsel.out2.cancel', 'cancelOutMeeting', note.id, '담당이 바뀐 뒤 취소');
   assert.strictEqual(x.notes()[0].status, '유효');
 });
 

@@ -41,22 +41,54 @@ function cnsNotesForGate_(changes) {
  * → {gate, term, trigger(둘째 OUT 행|null)}
  */
 function cnsGateFor_(studentId) {
-  var term = getCurrentTerm_();
-  if (!term) throw new Error('운영 기간이 없습니다.');
-  var rows = vioViolations_(term);
-  var changes = readAll_('status_changes');
-  var gate = outDismissalGate_(rows, cnsNotesForGate_(changes), changes, String(studentId || ''), term.id, today_(), vioOutOpts_());
-  var trigger = gate.triggerOutId ? rows.filter(function (v) { return String(v.id) === gate.triggerOutId; })[0] || null : null;
-  return { gate: gate, term: term, trigger: trigger };
+  var ctx = vioCarryCtx_();
+  if (!ctx.tn.cur) throw new Error('운영 기간이 없습니다.');
+  return cnsGateOf_(ctx, String(studentId || ''));
 }
 
 /**
- * 2OUT 학부모 면담 기록(담당교사). input = {studentId, date, content}.
+ * (결정 109) 한 학생의 관문 — 지난 기간에 2OUT이 되어 마무리 못 한 학생(carried)이면 지난 기간 관문, 아니면 지금 기간 관문.
+ * ctx = vioCarryCtx_()(시트는 ctx를 만들 때 한 번만 읽는다 — 학생 수만큼 읽지 않는다).
+ * → {gate, term(관문의 기간 행), trigger(둘째 OUT 행|null), carried, curTerm, prevTerm(carried일 때만), dismissUntil}
+ */
+function cnsGateOf_(ctx, studentId) {
+  var co = vioCarryOf_(ctx, studentId);
+  var term = co.carried ? ctx.tn.prev : ctx.tn.cur;
+  var rows = ctx.vbt[String(term.id)] || [];
+  var trigger = co.gate.triggerOutId ? rows.filter(function (v) { return String(v.id) === co.gate.triggerOutId; })[0] || null : null;
+  return { gate: co.gate, term: term, trigger: trigger, carried: co.carried, curTerm: ctx.tn.cur, prevTerm: co.carried ? ctx.tn.prev : null, dismissUntil: co.dismissUntil };
+}
+
+/** 락 안에서 다시 읽기 전에 비울 캐시(지금·바로 앞 기간 violations 포함) */
+function cnsInvalidate_() {
+  ['terms', 'enrollments', 'status_changes', 'students'].forEach(function (t) { invalidate_('db', t); });
+  var tn = outTermsNow_(readAll_('terms'), today_());
+  [tn.cur, tn.prev].forEach(function (t) { if (t) invalidate_('db', termSheetName_('violations', t.id)); });
+  invalidate_('counsel', 'counsel_notes');
+}
+
+/** 이 학생 면담의 '지금 담당교사'(결정 108·109) — 새 기간 명단의 담당, 없으면 지난 기간 퇴실 대상일 때 지난 기간 담당 → {email, termId} */
+function cnsMeetingTeacher_(g, studentId) {
+  return outMeetingTeacher_(readAll_('enrollments'), studentId, g.curTerm ? g.curTerm.id : '', g.carried && g.prevTerm ? g.prevTerm.id : '');
+}
+
+/** 그 학생 면담의 '지금 담당교사'가 아니면 거부(거부 기록 denied:action). 근무교사라는 이유로는 통과하지 않는다 */
+function cnsRequireMeetingTeacher_(user, g, studentId, action) {
+  var mt = cnsMeetingTeacher_(g, studentId);
+  if (!mt.email || mt.email !== user.email) {
+    logDenied_(user.email, action, '그 학생의 지금 담당교사 아님');
+    throw new Error(DENIED_MESSAGE);
+  }
+}
+
+/**
+ * 2OUT 학부모 면담 기록(그 학생의 지금 담당교사 — 결정 108·109). input = {studentId, date, content}.
+ * 첫 줄은 역할만(counsel.out2.save), 담당 판정은 락 안에서 outMeetingTeacher_(새 기간 명단의 담당, 없으면 지난 기간 퇴실 대상일 때 지난 기간 담당).
  * 락 안에서 2OUT 이상인지·면담 날짜(둘째 OUT 발생일 이상, 오늘 이하)를 확인하고 연결 OUT(linked_violation_id)은 서버가 정한다. 이미 면담이 있으면 취소 뒤에 다시.
  * → {ok:true, meeting:{date, teacher}} | {ok:false, errors:[{field,message}]}
  */
 function saveOutMeeting(input) {
-  var user = requirePermission_('counsel.save', { studentId: input && input.studentId });
+  var user = requirePermission_('counsel.out2.save');
   input = input || {};
   var err = function (field, message) { return { ok: false, errors: [{ field: field, message: message }] }; };
   var date = String(input.date || '').trim();
@@ -65,13 +97,11 @@ function saveOutMeeting(input) {
   if (!content) return err('content', '면담 내용을 적어 주세요.');
   if (content.length > CNS_CONTENT_MAX) return err('content', '면담 내용은 ' + CNS_CONTENT_MAX + '자 안으로 적어 주세요.');
   return withLock_(function () {
-    ['terms', 'enrollments', 'status_changes', 'students'].forEach(function (t) { invalidate_('db', t); });
-    var term0 = getCurrentTerm_();
-    if (term0) invalidate_('db', termSheetName_('violations', term0.id));
-    invalidate_('counsel', 'counsel_notes');
+    cnsInvalidate_();
     var student = findById_('students', String(input.studentId || ''));
     if (!student) return err('studentId', '학생을 찾을 수 없습니다.');
     var g = cnsGateFor_(student.id);
+    cnsRequireMeetingTeacher_(user, g, student.id, 'counsel.out2.save');   // 그 학생의 지금 담당교사만(일반 상담일지 counsel.save와 별개)
     if (g.gate.alreadyLeft) return err('studentId', '이미 퇴실했거나 퇴실이 잡혀 있는 학생입니다.');
     if (g.gate.count < 2) return err('studentId', '2OUT이 된 학생만 학부모 면담을 기록합니다.');
     // ASSUMPTION: 인정되는 면담은 학생당 하나(고치려면 취소 뒤 다시 기록)
@@ -101,17 +131,14 @@ function cancelOutMeeting(noteId, reason) {
   var why = String(reason === undefined || reason === null ? '' : reason).trim();
   if (why.length < 2 || why.length > 200) return err('reason', '취소 사유를 2자 이상 200자 안으로 적어 주세요.');
   return withLock_(function () {
-    ['terms', 'enrollments', 'status_changes', 'students'].forEach(function (t) { invalidate_('db', t); });
-    var term0 = getCurrentTerm_();
-    if (term0) invalidate_('db', termSheetName_('violations', term0.id));
-    invalidate_('counsel', 'counsel_notes');
+    cnsInvalidate_();
     var note = findById_('counsel_notes', String(noteId || ''), 'counsel');
     if (!note || String(note.type).trim() !== CNS_TYPE_OUT2) return err('noteId', '면담 기록을 찾을 수 없습니다. 새로 불러온 뒤 다시 해 주세요.');
-    if (!hasRole_(user, 'admin')) requirePermission_('counsel.save', { studentId: note.student_id });   // 관리자가 아니면 지금 그 학생의 담당교사여야 한다(작성자 조건은 없다)
+    var g = cnsGateFor_(note.student_id);
+    if (!hasRole_(user, 'admin')) cnsRequireMeetingTeacher_(user, g, note.student_id, 'counsel.out2.cancel');   // 관리자가 아니면 지금 그 학생의 담당교사여야 한다(작성자 조건은 없다)
     if (!ruleRowLive_(note)) return err('noteId', '이미 취소된 면담입니다.');
     var used = readAll_('status_changes').some(function (c) { return ruleRowLive_(c) && ruleStr_(c.memo).indexOf('[2OUT]') === 0 && ruleStr_(c.memo).indexOf('note:' + ruleStr_(note.id)) >= 0; });
     if (used) return err('noteId', '퇴실 확정에 쓰인 면담은 취소할 수 없습니다.');   // 학생 상태와 상관없이(재입실 뒤에도)
-    var g = cnsGateFor_(note.student_id);
     if (g.gate.alreadyLeft) return err('noteId', '이미 퇴실이 잡힌 학생의 면담은 취소할 수 없습니다.');
     updateRecord_('counsel_notes', note.id, { status: '취소', cancel_reason: why }, user.email, 'counsel');
     return { ok: true };

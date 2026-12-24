@@ -60,19 +60,28 @@ function vioHomeInfo_(user, role) {
   live.forEach(function (v) { per[v.student_id] = (per[v.student_id] || 0) + outWeight_(v, opts); });
   var byStu = {};
   readAll_('students').forEach(function (s) { byStu[s.id] = s; });
+  // 결정 109: 지난 기간에 2OUT이 되어 마무리 못 한 학생(관리자는 모두, 학사 교사는 내 담당·지난 기간 담당)은 퇴실 대상에 더한다. 1OUT·새 기간 OUT 수에는 더하지 않는다
+  var cctx = null, carried = [];
+  if (role === 'admin' || role === 'hall_teacher') {
+    cctx = vioCarryCtx_();
+    carried = vioCarriedVisible_(vu, cctx, visible, readAll_('enrollments'));
+    out.carried = carried.length;
+  }
   Object.keys(per).forEach(function (id) {
     if (per[id] >= 2) out.out2++; else out.out1++;
     if (role === 'homeroom') out.perStudent[id] = per[id];
     var st = byStu[id];
     if (st) out.list.push({ studentId: id, student: { name: st.name, grade: +st.grade, classNo: st.class_no, number: st.number }, count: per[id] });
   });
+  carried.forEach(function (c) { if (!(per[c.studentId] >= 2)) out.out2++; });   // 같은 학생이 두 기간 모두 대상이면 한 번만
   out.list.sort(function (a, b) { return b.count - a.count; });
   out.list = out.list.slice(0, 6);   // 홈 카드에는 많은 순 6명만
   if (role === 'admin') {   // 2OUT 대상 N명 · 면담 필요 N · 확정 가능 N
     var byId = {};
     readAll_('students').forEach(function (s) { byId[s.id] = s; });
     var ids = Object.keys(per).filter(function (id) { return per[id] >= 2; });
-    var info = vioMeetingInfo_(vu, term, ids, byId, vioViolations_(term));
+    carried.forEach(function (c) { if (ids.indexOf(c.studentId) < 0) ids.push(c.studentId); });
+    var info = vioMeetingInfo_(vu, term, ids, byId, vioViolations_(term), cctx);
     out.targets = { n: 0, need: 0, ready: 0 };   // 퇴실 처리된 학생은 세지 않는다
     Object.keys(info).forEach(function (id) { if (info[id].state === 'left') return; out.targets.n++; if (info[id].state === 'need') out.targets.need++; if (info[id].state === 'recorded') out.targets.ready++; });
   }
@@ -145,6 +154,33 @@ function vioActiveTeachers_(users) {
 
 function vioViolations_(term) {
   try { return readAll_(termSheetName_('violations', term.id)); } catch (e) { if (String(e.message).indexOf('탭이 없습니다') < 0) throw e; return []; }
+}
+
+/**
+ * (결정 109) 기간 끝에 마무리 못 한 2OUT을 가리기 위한 공통 읽기: 두 기간(지금·바로 앞)의 violations·상태 변경·면담을 **한 번만** 읽는다.
+ * 학생마다 vioCarryOf_로 판정해도 시트는 더 읽지 않는다(학생 수에 비례하지 않음).
+ * → {terms, today, tn:{cur,prev}, vbt:{termId: violations 행}, changes, notes, opts}
+ */
+function vioCarryCtx_() {
+  var terms = readAll_('terms'), today = today_(), tn = outTermsNow_(terms, today), vbt = {};
+  [tn.cur, tn.prev].forEach(function (t) { if (t) vbt[String(t.id)] = vioViolations_(t); });
+  var changes = readAll_('status_changes');
+  return { terms: terms, today: today, tn: tn, vbt: vbt, changes: changes, notes: cnsNotesForGate_(changes), opts: vioOutOpts_() };
+}
+
+/** 한 학생의 outCarryOver_ 결과(규칙 R35) */
+function vioCarryOf_(ctx, studentId) {
+  return outCarryOver_(ctx.terms, ctx.vbt, ctx.notes, ctx.changes, String(studentId), ctx.today, ctx.opts);
+}
+
+/** 바로 앞 기간 violations에서 살아 있는 OUT이 있는 학생 id 중 지금 '지난 기간 퇴실 대상'인 학생 → [{studentId, co}] (앞 기간이 없으면 []) */
+function vioCarriedList_(ctx) {
+  var prev = ctx.tn.prev;
+  if (!prev) return [];
+  var per = Object.create(null);
+  (ctx.vbt[String(prev.id)] || []).forEach(function (v) { if (ruleRowLive_(v)) per[v.student_id] = (per[v.student_id] || 0) + outWeight_(v, ctx.opts); });
+  return Object.keys(per).filter(function (id) { return per[id] >= 2; }).map(function (id) { return { studentId: id, co: vioCarryOf_(ctx, id) }; })
+    .filter(function (x) { return x.co.carried; });
 }
 
 function vioTabMissing_(term) {
@@ -342,6 +378,18 @@ function vioTermClosed_(term) { return today_() > ymdAddDays_(term.end_date, 1);
  * 볼 수 있는 학생(vioVisibleIds_)만. 이메일은 내보내지 않고 이름으로 바꾼다. 지난 기간도 조회는 된다.
  * → {ok, term, terms:[{id,name}], items:[...], summary:[{studentId, student, count, label}], canCancel}
  */
+/**
+ * (결정 109) 지금 사용자가 볼 수 있는 '지난 기간 퇴실 대상' 학생 → [{studentId, co}]. 관리자는 모두, 그 밖은 지금 기간 보기 범위(visible)에 있는 학생,
+ * 그리고 그 학생 면담의 지금 담당교사(지난 기간 담당)인 학사 교사. 보는 범위를 그 밖으로 넓히지 않는다.
+ */
+function vioCarriedVisible_(user, ctx, visible, enrollments) {
+  var isAdmin = hasRole_(user, 'admin'), isTeacher = hasRole_(user, 'hall_teacher');
+  return vioCarriedList_(ctx).filter(function (c) {
+    if (isAdmin || (visible && visible[c.studentId])) return true;
+    return isTeacher && outMeetingTeacher_(enrollments, c.studentId, ctx.tn.cur.id, ctx.tn.prev.id).email === user.email;
+  });
+}
+
 function listOuts(filter) {
   var user = requirePermission_('out.view');
   filter = filter || {};
@@ -418,9 +466,32 @@ function listOuts(filter) {
   out.summary.sort(function (a, b) { return (a.left ? 1 : 0) - (b.left ? 1 : 0) || b.count - a.count || String(a.student.studentNo).localeCompare(String(b.student.studentNo)); });   // 퇴실 처리됨은 맨 뒤
   // 2OUT 학생의 면담 칸(상담 보기 범위를 통과한 학생만)
   var targetIds = out.summary.filter(function (x) { return x.count >= 2; }).map(function (x) { return x.studentId; });
-  var info = vioMeetingInfo_(user, term, targetIds, byId, vioViolations_(term));
+  var cctx = vioCarryCtx_();
+  // 결정 109: '퇴실 대상' 탭에는 지난 기간에 2OUT이 되어 마무리 못 한 학생(carried)도 나온다 — 지난 기간 꼬리표로, 새 기간 OUT 수·학생 수에는 더하지 않는다
+  var carried = scope === 'targets' && cctx.tn.cur && cctx.tn.cur.id === term.id ? vioCarriedVisible_(user, cctx, visible, enrollments) : [];
+  carried.forEach(function (c) { if (targetIds.indexOf(c.studentId) < 0) targetIds.push(c.studentId); });
+  var info = vioMeetingInfo_(user, term, targetIds, byId, vioViolations_(term), cctx);
   out.summary.forEach(function (x) { if (info[x.studentId]) Object.assign(x, info[x.studentId]); });
-  if (scope === 'targets') out.summary = out.summary.filter(function (x) { return x.count >= 2; });
+  if (scope === 'targets') {
+    out.summary = out.summary.filter(function (x) { return x.count >= 2; });
+    var carriedRows = [];
+    carried.forEach(function (c) {
+      var id = c.studentId, s = byId[id] || {}, pg = c.co.gates.prev, prev = cctx.tn.prev;
+      var prevRows = (cctx.vbt[String(prev.id)] || []).filter(function (v) { return ruleRowLive_(v) && String(v.student_id) === id; }).sort(function (a, b) { return String(a.occurred_at) < String(b.occurred_at) ? 1 : -1; });
+      out.summary = out.summary.filter(function (x) { return x.studentId !== id; });   // 두 기간 모두 대상이면 한 줄(지난 기간 먼저) — 새 기간 줄은 이 줄의 curCount로
+      var row = { studentId: id, student: { name: s.name || '', grade: +s.grade, classNo: s.class_no, number: s.number, studentNo: s.student_no }, count: pg.count, label: '퇴실 대상',
+        isMine: outMeetingTeacher_(enrollments, id, cctx.tn.cur.id, prev.id).email === user.email, left: false,
+        latest: prevRows[0] ? { occurredAt: String(prevRows[0].occurred_at), ruleName: prevRows[0].rule_name, source: prevRows[0].source } : null };
+      if (info[id]) Object.assign(row, info[id]);
+      carriedRows.push(row);
+      prevRows.forEach(function (v) {
+        out.items.push({ id: v.id, termId: String(prev.id), studentId: id, student: row.student, occurredAt: String(v.occurred_at), ruleName: v.rule_name, memo: v.memo || '', detectedBy: v.detected_by ? nameOf(v.detected_by) : '(모름)',
+          enteredBy: nameOf(v.entered_by), source: v.source, status: '유효', cancelReason: '', canCancel: false, carried: true });   // 지난 기간 OUT은 취소할 수 없다(결정 61)
+      });
+    });
+    out.summary = carriedRows.concat(out.summary);   // 지난 기간이 먼저
+    out.carriedCount = carriedRows.length;
+  }
   return out;
 }
 
@@ -459,35 +530,45 @@ function cancelOut(termId, id, reason) {
  * 이번 기간(getCurrentTerm_)만 본다(지난 기간은 조회용). 상담 파일은 볼 수 있는 학생이 있을 때만 읽는다. 내용(content)은 어디에도 없다.
  * → {studentId: {state:'need'|'recorded'|'left', meeting:{date, teacher, noteId?}|null, canMeeting, canConfirm}} (볼 수 없는 학생은 키가 없다)
  */
-function vioMeetingInfo_(user, term, studentIds, byId, rows) {
-  var cur = getCurrentTerm_();
+function vioMeetingInfo_(user, term, studentIds, byId, rows, ctx) {
+  ctx = ctx || vioCarryCtx_();
+  var cur = ctx.tn.cur;
   var out = {};
-  if (!cur || cur.id !== term.id || !studentIds.length) return out;
+  if (!cur || String(cur.id) !== String(term.id) || !studentIds.length) return out;
   var allowedRoles = permissions_()['counsel.view'].roles, ok = [], facts = {};
+  var enrollments = readAll_('enrollments'), isTeacher = hasRole_(user, 'hall_teacher'), isAdmin = hasRole_(user, 'admin');
+  var teacherOf = function (id, co) { return outMeetingTeacher_(enrollments, id, cur.id, co.carried && ctx.tn.prev ? ctx.tn.prev.id : '').email; };   // 결정 108·109
+  var carryOf = Object.create(null);
   studentIds.forEach(function (id) {
     var s = byId[id];
     if (!s) return;
     var f = studentFacts_(user, s, today_(), 0, true);   // 근무 여부는 보지 않는다(noDuty)
     f.isOnDuty = false;   // 이 PR만으로도 근무교사가 면담 칸을 못 보게(studentFacts_의 noDuty에 기대지 않는다)
-    if (canAccessStudentByFacts_(user.roles, f, allowedRoles, false)) { ok.push(id); facts[id] = f; }
+    carryOf[id] = vioCarryOf_(ctx, id);
+    var see = canAccessStudentByFacts_(user.roles, f, allowedRoles, false);
+    // 결정 109: 새 기간 명단에 없는 '지난 기간 퇴실 대상'은 그 학생의 지금 담당교사(지난 기간 담당)에게만 예외로 보인다(보는 범위를 그 밖으로 넓히지 않는다)
+    if (!see && isTeacher && carryOf[id].carried && teacherOf(id, carryOf[id]) === user.email) see = true;
+    if (see) { ok.push(id); facts[id] = f; }
   });
   if (!ok.length) return out;
-  var changes = readAll_('status_changes'), notes = cnsNotesForGate_(changes), names = {}, opts = vioOutOpts_();
+  var changes = ctx.changes, notes = ctx.notes, names = {};
   readAll_('users').forEach(function (u) { names[normalizeEmail_(u.email)] = String(u.name || ''); });
-  var isTeacher = hasRole_(user, 'hall_teacher'), isAdmin = hasRole_(user, 'admin');
   ok.forEach(function (id) {
-    var g = outDismissalGate_(rows, notes, changes, id, term.id, today_(), opts);
+    var co = carryOf[id], g = co.gate, gateRows = ctx.vbt[co.termId] || rows || [];
     var state = g.alreadyLeft ? 'left' : g.meetingNote ? 'recorded' : 'need';
+    var mine = isTeacher && teacherOf(id, co) === user.email;   // 그 학생 면담의 지금 담당교사
     // 결정 108: 면담 취소는 지금 담당교사·관리자(쓴 사람이 누구든). 취소할 수 있는 사람에게만 noteId를 준다(담임·출결 담당·담당 아닌 교사에게는 안 나간다)
-    var canCancel = !!g.meetingNote && state === 'recorded' && (isAdmin || (isTeacher && !!facts[id].isAssigned));
+    var canCancel = !!g.meetingNote && state === 'recorded' && (isAdmin || mine);
     out[id] = { state: state,
       meeting: g.meetingNote ? { date: g.meetingNote.date, teacher: names[normalizeEmail_(g.meetingNote.teacher_email)] || '(등록 안 된 교사)', noteId: canCancel ? g.meetingNote.id : undefined } : null,
       // 결정 51: 면담이 있었는데 연결한 OUT이 취소돼 인정되지 않는 경우(카드가 '면담 필요'로 돌아가고 안내가 붙는다)
       // 연결한 OUT이 이번 기간 violations 행(취소 포함)일 때만 stale — 지난 기간 면담은 해당 없음
-      staleMeeting: state === 'need' && notes.some(function (n) { return n.student_id === id && ruleRowLive_(n) && String(n.type).trim() === CNS_TYPE_OUT2 && rows.some(function (v) { return String(v.id) === String(n.linked_violation_id); }); }),
+      staleMeeting: state === 'need' && notes.some(function (n) { return n.student_id === id && ruleRowLive_(n) && String(n.type).trim() === CNS_TYPE_OUT2 && gateRows.some(function (v) { return String(v.id) === String(n.linked_violation_id); }); }),
+      // 결정 109: 지난 기간에 2OUT이 되어 마무리 못 한 학생이면 지난 기간 이름을 붙여 따로 보인다. 새 기간 OUT 수는 그대로(curCount)
+      carried: co.carried, carriedTerm: co.carried && ctx.tn.prev ? { id: String(ctx.tn.prev.id), name: String(ctx.tn.prev.name) } : null, curCount: co.gates.cur ? co.gates.cur.count : 0,
       prevExit: state === 'left' ? '' : cnsLastOut2Exit_(changes, id),   // 재입실 학생에 '이전 퇴실 처리됨(M월 D일)'
-      trigger: g.triggerOutId ? (function () { var t = rows.filter(function (v) { return String(v.id) === g.triggerOutId; })[0]; return t ? { occurredAt: String(t.occurred_at), ruleName: t.rule_name } : null; })() : null,
-      canMeeting: isTeacher && !!facts[id].isAssigned && state === 'need',
+      trigger: g.triggerOutId ? (function () { var t = gateRows.filter(function (v) { return String(v.id) === g.triggerOutId; })[0]; return t ? { occurredAt: String(t.occurred_at), ruleName: t.rule_name } : null; })() : null,
+      canMeeting: mine && state === 'need',
       // 임시 퇴실 중이면 면담은 하되 퇴실 확정은 복귀 뒤에(결정 77③). 카드가 '임시 퇴실 중이라 복귀 뒤에 확정합니다'를 보인다
       tempLeave: g.tempLeave ? { returnKo: g.tempLeave.returnDate ? foodDateKo_(g.tempLeave.returnDate) : '', overdue: !!g.tempLeave.returnDate && g.tempLeave.returnDate < today_() } : null,
       canConfirm: isAdmin && state === 'recorded' && !g.tempLeave };

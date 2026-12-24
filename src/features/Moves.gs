@@ -147,6 +147,14 @@ function inoutCheck_(input, d, dismiss) {
   var rec = v.rec;
   var term = foodTermFor_(rec.studentId, rec.effectiveDate, d.terms, d.enrollments);   // 급식 신청과 같은 기간 판정(결정 60 보충)
   var errors = foodTermErrors_(rec.studentId, rec.effectiveDate, term, d.terms, d.enrollments, today, '입퇴실');
+  // 결정 109(R35): 2OUT 퇴실 확정만의 예외 둘 — 관문 통과·적용일 한도(dismissUntil)는 inoutDismissGate_가 락 안에서 다시 본다.
+  //  ① 방학 명단에 남지 않은 '지난 기간 퇴실 대상'은 지금 기간 명단이 없어도 확정할 수 있다.
+  //  ② 기간 사이 빈 날(지금 기간이 이미 끝남)에도 내일까지는 확정할 수 있다(예전에는 '끝난 운영 기간의 입퇴실은 받지 않는다'에 막혔다).
+  if (dismiss && errors.length === 1 && (errors[0].field === 'studentId' || errors[0].field === 'effectiveDate')) {
+    var cg = cnsGateFor_(rec.studentId);
+    if (errors[0].field === 'studentId' && cg.carried) errors = [];
+    else if (errors[0].field === 'effectiveDate' && term && term.end_date < today && rec.effectiveDate <= cg.dismissUntil && rec.effectiveDate > today) errors = [];
+  }
   if (!errors.length && rec.type === '학사 입실') {
     var re = inoutReentryDefaults_(d.changes, rec.studentId, rec.effectiveDate);   // 퇴실 전 급식 값(없었으면 '')
     if (re && !rec.meals) errors = [{ field: 'meals', message: '재입실 급식(조식·석식)을 확인해 주세요.' }];
@@ -182,9 +190,10 @@ function inoutDismissGate_(c) {
   if (!c.rec || c.errors.length) return c;
   var g = cnsGateFor_(c.rec.studentId);
   if (!g.gate.ok) { c.errors = [{ field: 'gate', message: inoutGateReason_(g.gate) }]; return c; }
-  // 적용일: 면담 날짜 이후(아래), 이번 기간 끝 다음 날까지(끝나는 날 확정하면 기본 적용일이 다음 날이라 일반 퇴실처럼 방학 첫날도 된다)
+  // 적용일: 면담 날짜 이후(아래), 지금 운영 기간 끝 다음 날까지(끝나는 날 확정하면 기본 적용일이 다음 날이라 일반 퇴실처럼 방학 첫날도 된다).
+  // 지난 기간 퇴실 대상(결정 109)도 한도는 '지금 기간' 기준이고, 기간 사이 빈 날에는 내일까지(R35 dismissUntil)
   var eff = c.rec.effectiveDate;
-  if (eff > ymdAddDays_(g.term.end_date, 1)) { c.errors = [{ field: 'effectiveDate', message: '2OUT 퇴실의 적용일은 이번 운영 기간이 끝난 다음 날까지만 정할 수 있습니다.' }]; return c; }
+  if (eff > g.dismissUntil) { c.errors = [{ field: 'effectiveDate', message: '2OUT 퇴실의 적용일은 이번 운영 기간이 끝난 다음 날까지만 정할 수 있습니다.' }]; return c; }
   if (eff < g.gate.meetingNote.date) { c.errors = [{ field: 'effectiveDate', message: '적용일은 학부모 면담 날짜보다 빠를 수 없습니다.' }]; return c; }
   c.memo = '[2OUT] out:' + g.gate.triggerOutId + ' note:' + g.gate.meetingNote.id;
   return c;
