@@ -142,25 +142,35 @@ function previewInquiryFile(text) {
 function uploadInquiryFile(text, confirmName) {
   var user = requirePermission_('inquiry.upload', { studentId: portalWho_().studentId });
   var me = portalWho_().studentId;
-  return withLock_(function () {
-    var p = iqfPlan_(text, me, '');
-    if (p.errors) return { ok: false, errors: iqfErrors_(p.errors) };
-    if (p.plan.conflicts.length) return { ok: false, errors: iqfErrors_([iqfConflictText_(p.plan, p.existing)]) };
-    if (p.parsed.nameMismatch && confirmName !== true) return { ok: false, errors: iqfErrors_(['파일 속 이름이 내 이름과 다릅니다. "내 기록이 맞습니다"를 확인한 뒤 올려 주세요.']) };
-    var added = p.plan.toAppend.length, fileId = '';
-    if (added) {
-      fileId = iqfStoreFile_(text, me, p.today);
-      p.plan.toAppend.forEach(function (r) { r.file_id = fileId; });
-    }
-    try {
+  // 락 밖: 올릴 새 기록이 있을 때만 원본을 Drive에 만든다(느린 업로드가 다른 사람의 저장을 막지 않게). 락 안에서 다시 계산해 맞지 않으면 만든 파일을 휴지통으로 보낸다
+  var pre = iqfPlan_(text, me, ''), fileId = '';
+  if (!pre.errors && !pre.plan.conflicts.length && pre.plan.toAppend.length && !(pre.parsed.nameMismatch && confirmName !== true)) fileId = iqfStoreFile_(text, me, pre.today);
+  var r;
+  try {
+    r = withLock_(function () {
+      var p = iqfPlan_(text, me, '');
+      if (p.errors) return { ok: false, errors: iqfErrors_(p.errors) };
+      if (p.plan.conflicts.length) return { ok: false, errors: iqfErrors_([iqfConflictText_(p.plan, p.existing)]) };
+      if (p.parsed.nameMismatch && confirmName !== true) return { ok: false, errors: iqfErrors_(['파일 속 이름이 내 이름과 다릅니다. "내 기록이 맞습니다"를 확인한 뒤 올려 주세요.']) };
+      var added = p.plan.toAppend.length;
+      if (added && !fileId) return { ok: false, errors: iqfErrors_(['그사이 기록이 바뀌었습니다. 파일을 다시 올려 주세요.']) };
+      if (added) p.plan.toAppend.forEach(function (x) { x.file_id = fileId; });
       bulkAppend_(IQF_SHEET, p.plan.toAppend, user.email, 'db');
       bulkUpdateRecords_(IQF_SHEET, p.plan.toUpdate, user.email, 'db');
-    } catch (e) {
-      if (fileId) { try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e2) { /* 원본만 남는다 — 정리 대상으로 보인다 */ } }
-      throw e;
-    }
-    return { ok: true, added: added, same: p.plan.same, updated: p.plan.toUpdate.length };
-  });
+      return { ok: true, added: added, same: p.plan.same, updated: p.plan.toUpdate.length };
+    });
+  } catch (e) {
+    iqfTrash_(fileId);
+    throw e;
+  }
+  if (fileId && !(r.ok && r.added)) iqfTrash_(fileId);   // 쓰지 않았으면 만든 원본을 남기지 않는다
+  return r;
+}
+
+/** Drive 파일을 휴지통으로(없거나 못 보내면 조용히 — 원본만 남으면 정리 대상으로 보인다) */
+function iqfTrash_(fileId) {
+  if (!fileId) return;
+  try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) { /* 정리 대상으로 남는다 */ }
 }
 
 /* ───────────── 진행 기록·공개(학생 본인) ───────────── */
@@ -267,21 +277,25 @@ function cleanupInquiryFiles(studentIds) {
   var user = requirePermission_('inquiry.cleanup');
   var want = {};
   (Array.isArray(studentIds) ? studentIds : []).forEach(function (id) { want[String(id)] = true; });
+  // 락 밖: 정리 대상을 계산하고 파일을 휴지통으로 보낸다(파일마다 Drive 호출이 느려 락을 오래 잡지 않게). 락 안: 시트 행만 다시 읽어 '취소'로 바꾼다
+  var g = iqfCleanupGroups_(iqfLoad_());
+  var picked = g.targets.filter(function (t) { return want[t.studentId]; });
+  var byFile = {}, files = [];
+  picked.forEach(function (t) { if (!byFile[t.fileId]) { byFile[t.fileId] = []; files.push(t.fileId); } byFile[t.fileId].push(t.id); });
+  var deleted = 0, failed = 0, goneIds = {};
+  files.forEach(function (fid) {
+    var gone = false;
+    var file = null;
+    try { file = DriveApp.getFileById(fid); } catch (e) { gone = true; }   // 열 수 없는(이미 없는) 파일은 지운 것으로 본다 — 오류 문구는 계정 언어마다 달라 문구에 기대지 않는다
+    if (file) { try { file.setTrashed(true); gone = true; } catch (e2) { /* 휴지통으로 못 보냄 = 실패, 다시 정리 대상으로 남는다 */ } }
+    if (!gone) { failed++; return; }
+    deleted++;
+    byFile[fid].forEach(function (id) { goneIds[id] = true; });
+  });
   return withLock_(function () {
-    var d = iqfLoad_(), g = iqfCleanupGroups_(d);
-    var picked = g.targets.filter(function (t) { return want[t.studentId]; });
-    var byFile = {}, files = [];
-    picked.forEach(function (t) { if (!byFile[t.fileId]) { byFile[t.fileId] = []; files.push(t.fileId); } byFile[t.fileId].push(t.id); });
-    var deleted = 0, failed = 0, patches = [];
-    files.forEach(function (fid) {
-      var gone = false;
-      var file = null;
-      try { file = DriveApp.getFileById(fid); } catch (e) { gone = true; }   // 열 수 없는(이미 없는) 파일은 지운 것으로 본다 — 오류 문구는 계정 언어마다 달라 문구에 기대지 않는다
-      if (file) { try { file.setTrashed(true); gone = true; } catch (e2) { /* 휴지통으로 못 보냄 = 실패, 다시 정리 대상으로 남는다 */ } }
-      if (!gone) { failed++; return; }
-      deleted++;
-      byFile[fid].forEach(function (id) { patches.push({ id: id, patch: { status: '취소', cancel_reason: '원본 파일 정리', file_id: '' } }); });
-    });
+    invalidate_('db', IQF_SHEET);
+    var patches = readAll_(IQF_SHEET).filter(function (r) { return goneIds[r.id] && String(r.status) !== '취소'; })
+      .map(function (r) { return { id: r.id, patch: { status: '취소', cancel_reason: '원본 파일 정리', file_id: '' } }; });
     bulkUpdateRecords_(IQF_SHEET, patches, user.email, 'db');
     writeAudit_(IQF_SHEET, '', 'inquiry:cleanup', null, null, user.email, 'db', '원본 파일 ' + deleted + '개 휴지통으로 옮김' + (failed ? ', ' + failed + '개 실패' : '') + '(학생 ' + Object.keys(want).length + '명 선택)');
     return { ok: true, deleted: deleted, failed: failed, total: files.length };

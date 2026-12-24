@@ -42,7 +42,13 @@ function facNameMatch_(query, name) {
 /** 학생 id의 불투명 표식(함께 쓴 학생 고르기용). 소금은 스크립트 속성(처음 쓸 때 만든다) — 표식으로 id를 알아낼 수 없고 남이 만들 수도 없다 */
 function facHandle_(id) {
   var props = PropertiesService.getScriptProperties(), salt = props.getProperty('FAC_HANDLE_SALT');
-  if (!salt) { salt = Utilities.getUuid(); props.setProperty('FAC_HANDLE_SALT', salt); }
+  if (!salt) {   // 처음 쓰는 순간 두 사람이 동시에 만들지 않도록 락 안에서 다시 읽고 만든다
+    salt = withLock_(function () {
+      var again = props.getProperty('FAC_HANDLE_SALT');
+      if (!again) { again = Utilities.getUuid(); props.setProperty('FAC_HANDLE_SALT', again); }
+      return again;
+    });
+  }
   return 'h' + dtyHash_(salt + '|' + id);
 }
 
