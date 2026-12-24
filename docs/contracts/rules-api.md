@@ -219,6 +219,18 @@ function inquiryRecordOf_(r)                   // 파일 속 기록 한 건 → 
 function inquiryMergePlan_(existing, parsed, studentId, fileId, termId)   // → {toAppend, toUpdate:[{id, patch:{liked}}], same, conflicts:[{sourceId, why}]}
 function inquiryProgressCheck_(input)          // {progress, resultLink, memo} → {patch, errors}
 function inquiryCleanupTargets_(records, changes, today, opts)    // opts = {years} → [{id, studentId, fileId, leaveDate, since}]
+
+// src/rules/SettingRules.gs (R32, 8단계 C54 관리자 설정 화면) — DateRules(hmNorm_·ruleNowText_)·AttendanceRules(attTypeBase_)를 부른다
+function settingSpec_(key)                     // → {key, group, label, kind, def, pair?, editable?, help} 또는 null
+function settingList_(current)                 // current = {키: 지금 값} → [{group, items:[{key, label, help, kind, editable, def, value, isDefault}]}] 묶음 순서
+function settingCheck_(key, value, ctx)        // ctx = {settings:{키: 지금 값}, used:{이름: 건수}, dayTypes} → {ok, value(다듬은 값), errors, warnings}
+
+// src/rules/UserRules.gs (R32, 8단계 C55 교사 계정 화면)
+function userCheck_(input, existing, ctx)      // input = {id?, email, name, roles, homeroomClass}, ctx = {selfEmail, counts} → {ok, row:{email, name, roles, homeroom_class}, errors, warnings}
+function userActiveCheck_(userId, active, existing, ctx)   // 끄기·켜기 → {ok, patch:{active}, errors, warnings}
+function userGuard_(before, next, users, ctx)  // next = {roles, active}, ctx.counts = {assignedStudents, dutyLeft} → {errors, warnings}
+function userActive_(v)                        // Auth.gs isTruthy_와 같은 값
+function userClass_(v)                         // 담임 반 '1 - 03' → '1-3', 틀리면 ''
 ```
 
 ## 동작 메모(R1, 2026-11-06)
@@ -557,3 +569,41 @@ function inquiryCleanupTargets_(records, changes, today, opts)    // opts = {yea
 - `inquiryMergePlan_`: 그 학생의 살아 있는 행과 `source_id`로 맞춘다. 본문 같음 → 관심 표시가 다를 때만 `liked` 한 칸(**같은 파일 두 번 = 0건**), 본문 다름 → `conflicts`(덮어쓰지 않음). 학생이 덧붙인 진행·링크·메모·공개는 건드리지 않는다. 새 행은 진행 '관심'·`show_to_parent` FALSE·`file_id`·`term_id`(올린 때의 기간). 취소된 행은 없는 것으로 본다.
 - `inquiryProgressCheck_`: 진행 관심·진행 중·완료, 결과물 링크 http(s)만·500자, 메모 500자. 적지 않은 칸은 patch에 넣지 않는다.
 - `inquiryCleanupTargets_`(결정 100): 살아 있고 `file_id`가 있는 행 중, 그 학생이 오늘 학사 퇴실(임시 퇴실 제외 — 돌아올 학생)이고 퇴실일 + 1년 ≤ 오늘인 것. 졸업은 학년 일괄 퇴실(R20)이라 퇴실과 같다. 2월 29일 퇴실은 다음 해 3월 1일부터. 정리(Drive 원본 삭제, 행 '취소', audit_log)는 관리자가 확인해 서버(C52)가 한다 — 자동 삭제 없음.
+
+## 동작 메모(R32, 2026-12-24) — 관리자 설정·교사 계정(8단계)
+
+근거: `docs/plan/stage8.md` R32, `docs/contracts/vocabulary.md` '설정 키' 표, `docs/design/writing.md`.
+
+**SettingRules**
+- 키 = `vocabulary.md` 설정 키 표 전부 25개: `Schema.gs DEFAULT_SETTINGS` 22개 + 행이 없어도 코드가 읽는 3개(`study.holiday.start`·`study.holiday.end` — `CAL_HOLIDAY_DEFAULT`, `out.instant_rule_ids`). 키를 만들거나 없애지 않는다. 시험이 표·`DEFAULT_SETTINGS`·`CAL_HOLIDAY_DEFAULT`와 키·기본값을 맞춘다.
+- 묶음: 자습 시간 · 급식 · 특이사항 · 출석부·인쇄 · 시간표 · 상담·일정·시설 · OUT.
+- 이 화면에서 고치지 않는 키(`editable: false`): `attendance.legend`(지금 쓰지 않음 — 범례는 고정 글), `out.instant_rule_ids`(OUT 항목 화면 `setOutInstantRule`이 지정 이력과 함께 바꾼다). 검사하면 오류.
+- 종류별 검사·다듬기:
+  - 시각 `9:00` → `09:00`. 같은 요일 짝은 시작 < 종료(짝의 지금 값, 없으면 기본값).
+  - 시간표 날짜 1~31, 마감만 `last`. 시작 > 마감은 오류(`ttSubmitWindow_`가 늘 닫힘이 된다), 29일 이상은 짧은 달 경고.
+  - 목록: 빈 항목은 빼고 경고, 같은 이름 두 번은 오류, 빈 목록은 오류(읽는 쪽이 조용히 기본값으로 돌아가므로 막는다).
+  - 글자: 40자·한 줄.
+  - 빈 값은 오류(처음 값을 알려 준다 — 화면은 '처음 값으로' 단추로 `def`를 넣는다).
+- 키별 규칙:
+  - `exception.types`: 병결·병지각·병조퇴·미인정지각·미인정조퇴·미인정결석(`attResultTable_`)과 '학사 내 프로그램'(`PRG_TYPE_BASE`)은 **뺄 수 없다**(오류 — 출결 결과 격자·프로그램 기능이 이 이름을 쓴다). 괄호 설명은 바꿔도 된다(`attTypeBase_`로 본다). 자동 1OUT 유형에 남은 이름이 빠지면 경고.
+  - `exception.auto_out_types`·`exception.type_short`: 이름은 `exception.types`(지금 값) 안에만(오류). 자동 1OUT에 새로 넣은 유형은 '지금부터 확정하는 기록만' 경고(결정 40 넓힘 이력). 약어 4자 이상은 경고.
+  - `attendance.end_type_day_types`: `mon_thu`·`fri`·`sat`·`sun`·`holiday` + `ctx.dayTypes`(특별 요일 유형)만.
+  - `counsel.types`: '2OUT 학부모 면담'은 빼고 저장하고 경고(읽는 쪽 `cnlTypes_`도 뺀다). ASSUMPTION: 막지 않고 빼는 쪽.
+- **쓰이고 있는 값을 뺄 때(경고만, 막지 않음):** 기능이 뺄 이름마다 건수를 세어 `ctx.used = {이름: 건수}`로 넘긴다. 0건이면 경고 없음.
+
+| 키 | 세는 곳(탭 · 열, 취소 행 제외) | 경고 |
+| --- | --- | --- |
+| `exception.types` | `exceptions_<기간>` · `type` | 이미 적은 특이사항 n건은 그대로 남고 새로 고를 수만 없음 |
+| `counsel.types` | 상담 파일 `counsel_notes` · `type` | 이미 적은 상담일지 n건 … |
+| `event.kinds` | `events` · `kind` | 이미 적은 일정 n건 … |
+| `facility.names` | `facility_logs_<기간>` · `facility` | 이미 적은 시설 사용 기록 n건 … |
+
+- 읽는 쪽과 맞음: 검사를 통과한 값은 `excSettings_`·`calDefaults_`·`foodCutoff_`·`evtKinds_`·`facNames_`·`sheetSettings_`·`cnlTypes_`·`ttSubmitWindow_`·`prgTypeOf_`가 기본값으로 떨어지지 않고 그 값으로 읽는다(시험 `tests/rules/settings.test.js`가 실제 기능 파일을 불러 견준다).
+
+**UserRules**
+- 이 화면에서 주는 역할은 `admin`·`duty_manager`·`attendance`·`hall_teacher`·`homeroom`(이 순서로 저장). `student`·`parent`는 오류이고, 학생·학부모 계정은 고치거나 끄지 않는다(명단 올리기 몫).
+- 추가: 이메일은 소문자·앞뒤 공백 없이 저장하고 모양을 검사한다. 대소문자를 무시하고 같은 이메일이 있으면 오류(꺼진 계정이면 '켜 주세요'). 이름은 1~20자, 역할은 하나 이상. 담임이면 반 '학년-반'(`1 - 03` → `1-3`, `sameClass_`가 읽는 모양), 담임이 아니면 반을 비우고 경고. 같은 반 담임이 이미 켜져 있으면 경고.
+- 고치기: 이메일은 바꾸지 않는다(로그인 계정이 바뀌므로 — 새로 만들고 옛 계정은 끈다). 역할을 빼면 끄기와 같은 판정(`userGuard_`).
+- 막음(오류): 자기 계정 끄기. 켜진 관리자가 하나뿐일 때 그 관리자의 `admin` 빼기·끄기(꺼진 관리자는 세지 않는다).
+- 알림(경고): 학사 교사를 끄거나 역할을 뺄 때 지금 운영 기간 담당 학생 수(`ctx.counts.assignedStudents` — `enrollments` 지금 기간 · `teacher_email`), 끌 때 오늘 이후 근무표에 남은 근무 수(`ctx.counts.dutyLeft`), 유일한 출결 담당·근무표 담당이 빠질 때, 자기 관리자 역할을 뺄 때(다른 관리자가 있을 때).
+- `userActive_`·`userEmail_`·`userClass_`는 Auth.gs `isTruthy_`·`normalizeEmail_`·`sameClass_`와 같게 읽는다(시험).
