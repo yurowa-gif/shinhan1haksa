@@ -230,6 +230,9 @@ test('C55 교사 계정 화면(정적): 켜진/꺼진 보기, 역할 설명 한 
   assert.ok(/title: '계정 끄기'/.test(s) && /var lines = p\.warnings\.slice\(\)/.test(s) && /기록은 지워지지 않고, 다시 켤 수 있습니다/.test(s) && /다시 켜기/.test(s), '끄기 확인 시트·다시 켜기');
   assert.ok(/추가한 뒤에는 바꿀 수 없습니다/.test(s) && !/deleteUser/.test(s), '이메일 고정·지우기 호출 없음');
   assert.ok(/page=users'/.test(ui('home_admin.html')), '관리자 홈 전체 기능에 [교사 계정]');
+  assert.ok(/setClassError/.test(s) && /e\.field === 'homeroomClass'/.test(s), '담임 반 오류는 학년·반 칸 바로 아래(D28 검토)');
+  assert.ok(!/title: '역할 바꾸기'[^\n]*danger: true/.test(s), '역할 바꾸기 확인 [저장]은 빨강이 아니라 감색(되돌릴 수 있는 일)');
+  assert.ok(/v\.slotsNotice/.test(ui('screen_timetable.html')), '시간표 화면에 기간이 바뀌는 달의 안내(R34 slotsNotice)');
   assert.ok(/학생·학부모 계정 찾기/.test(s) && /findPortalAccount/.test(s) && /setPortalAccountActive/.test(s) && /끄면 이 계정으로 포털에 들어올 수 없습니다\. 기록은 그대로이고 다시 켤 수 있습니다/.test(s), '학생·학부모 계정 찾기 카드와 끄기 문구');
   assert.ok(!/duty_manager|hall_teacher/.test(s.replace(/ROLE_HELP[\s\S]*?\};/, '')), '화면에 영어 역할 이름을 보이지 않는다(설명 표의 키만)');
 });

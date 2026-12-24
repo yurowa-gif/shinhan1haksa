@@ -308,3 +308,20 @@ test('R34: 가짜 자료(방학 블록 없음)에서도 8월·1월에 고를 블
     assert.deepStrictEqual([r.mixed, r.notice], [false, ''], mo);
   });
 });
+
+test('ttcSlots_: 같은 달은 한 번 실행 안에서 한 번만 계산하고(학생마다 되풀이하지 않음), 기간·블록·설정이 바뀌면 다시 계산한다', () => {
+  const x = makeEnv();
+  const r = plain(x.env.asOwner((c) => {
+    let n = 0; const real = c.ttMonthSlots_;
+    c.ttMonthSlots_ = (...a) => { n++; return real(...a); };
+    try {
+      const a = c.ttcSlots_('2027-04'), b = c.ttcSlots_('2027-04'), other = c.ttcSlots_('2027-05');
+      const first = [n, a === b, other !== a];
+      c.appendRecord_('terms', { name: '가짜 새 기간', type: '방학', start_date: '2030-01-01', end_date: '2030-02-01', career_due: '', memo: '가짜 데이터' }, ADMIN);   // 시트를 쓰면 읽기 캐시가 바뀐다
+      c.ttcSlots_('2027-04');
+      return { first, after: n };
+    } finally { c.ttMonthSlots_ = real; }
+  }));
+  assert.deepStrictEqual(r.first, [2, true, true], '4월 한 번·5월 한 번, 같은 달 두 번째는 기억한 값: ' + JSON.stringify(r));
+  assert.strictEqual(r.after, 3, '시트가 바뀌면 다시 계산');
+});
