@@ -90,12 +90,13 @@ function saveOutMeeting(input) {
 }
 
 /**
- * 면담 취소(작성한 담당교사 본인만). 첫 줄은 역할만 보고, 락 안에서 다시 읽어 본인 면담인지 확인한 뒤(아니면 거부 기록) 그 학생이 아직 담당인지 counsel.save로 다시 판정한다.
+ * 면담 취소(결정 108: 그 학생의 지금 담당교사 또는 관리자 — 쓴 사람이 누구든, 쓴 사람의 계정이 꺼졌어도). 첫 줄은 역할만 보고(counsel.out2.cancel),
+ * 락 안에서 다시 읽어 관리자가 아니면 그 학생의 지금 담당교사인지 counsel.save로 다시 판정한다(근무교사라는 이유로는 통과하지 않는다 — noDuty). 담당이 바뀐 옛 작성자는 관리자가 아니면 거부.
  * ASSUMPTION: 이미 퇴실이 잡힌 학생의 면담, 그리고 유효한 [2OUT] 퇴실 메모가 가리키는 면담은 취소할 수 없다(퇴실 확정의 근거를 없애지 않는다).
  * → {ok:true} | {ok:false, errors}
  */
 function cancelOutMeeting(noteId, reason) {
-  var user = requirePermission_('counsel.cancel');
+  var user = requirePermission_('counsel.out2.cancel');
   var err = function (field, message) { return { ok: false, errors: [{ field: field, message: message }] }; };
   var why = String(reason === undefined || reason === null ? '' : reason).trim();
   if (why.length < 2 || why.length > 200) return err('reason', '취소 사유를 2자 이상 200자 안으로 적어 주세요.');
@@ -106,11 +107,7 @@ function cancelOutMeeting(noteId, reason) {
     invalidate_('counsel', 'counsel_notes');
     var note = findById_('counsel_notes', String(noteId || ''), 'counsel');
     if (!note || String(note.type).trim() !== CNS_TYPE_OUT2) return err('noteId', '면담 기록을 찾을 수 없습니다. 새로 불러온 뒤 다시 해 주세요.');
-    if (normalizeEmail_(note.teacher_email) !== user.email) {
-      logDenied_(user.email, 'counsel.cancel', '남이 쓴 면담');
-      throw new Error(DENIED_MESSAGE);
-    }
-    requirePermission_('counsel.save', { studentId: note.student_id });   // 지금도 그 학생의 담당교사여야 한다
+    if (!hasRole_(user, 'admin')) requirePermission_('counsel.save', { studentId: note.student_id });   // 관리자가 아니면 지금 그 학생의 담당교사여야 한다(작성자 조건은 없다)
     if (!ruleRowLive_(note)) return err('noteId', '이미 취소된 면담입니다.');
     var used = readAll_('status_changes').some(function (c) { return ruleRowLive_(c) && ruleStr_(c.memo).indexOf('[2OUT]') === 0 && ruleStr_(c.memo).indexOf('note:' + ruleStr_(note.id)) >= 0; });
     if (used) return err('noteId', '퇴실 확정에 쓰인 면담은 취소할 수 없습니다.');   // 학생 상태와 상관없이(재입실 뒤에도)

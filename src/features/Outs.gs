@@ -478,9 +478,10 @@ function vioMeetingInfo_(user, term, studentIds, byId, rows) {
   ok.forEach(function (id) {
     var g = outDismissalGate_(rows, notes, changes, id, term.id, today_(), opts);
     var state = g.alreadyLeft ? 'left' : g.meetingNote ? 'recorded' : 'need';
-    var mine = g.meetingNote && normalizeEmail_(g.meetingNote.teacher_email) === user.email;
+    // 결정 108: 면담 취소는 지금 담당교사·관리자(쓴 사람이 누구든). 취소할 수 있는 사람에게만 noteId를 준다(담임·출결 담당·담당 아닌 교사에게는 안 나간다)
+    var canCancel = !!g.meetingNote && state === 'recorded' && (isAdmin || (isTeacher && !!facts[id].isAssigned));
     out[id] = { state: state,
-      meeting: g.meetingNote ? { date: g.meetingNote.date, teacher: names[normalizeEmail_(g.meetingNote.teacher_email)] || '(등록 안 된 교사)', noteId: mine ? g.meetingNote.id : undefined } : null,
+      meeting: g.meetingNote ? { date: g.meetingNote.date, teacher: names[normalizeEmail_(g.meetingNote.teacher_email)] || '(등록 안 된 교사)', noteId: canCancel ? g.meetingNote.id : undefined } : null,
       // 결정 51: 면담이 있었는데 연결한 OUT이 취소돼 인정되지 않는 경우(카드가 '면담 필요'로 돌아가고 안내가 붙는다)
       // 연결한 OUT이 이번 기간 violations 행(취소 포함)일 때만 stale — 지난 기간 면담은 해당 없음
       staleMeeting: state === 'need' && notes.some(function (n) { return n.student_id === id && ruleRowLive_(n) && String(n.type).trim() === CNS_TYPE_OUT2 && rows.some(function (v) { return String(v.id) === String(n.linked_violation_id); }); }),

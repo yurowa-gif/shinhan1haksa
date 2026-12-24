@@ -444,7 +444,7 @@
       var sheet = null, busy = false;
       var reason = el('textarea', { maxlength: '200', 'aria-label': '취소 사유' });
       var rf = UI.field('취소 사유(2~200자)', reason);
-      var body = el('div', {}, [el('div', { text: UI.util.studentLabel(x.student) + ' 면담을 취소합니다.' }), el('div', { class: 'muted', style: 'margin:8px 0', text: '기록은 지워지지 않고 취소로 남습니다. 취소하면 퇴실 확정이 다시 막힙니다. 상담 내용은 적지 마세요(사유는 변경 기록에 남습니다).' }), rf]);
+      var body = el('div', {}, [el('div', { text: UI.util.studentLabel(x.student) + ' 면담을 취소합니다.' }), el('div', { text: dayKo(x.meeting.date) + ' · ' + x.meeting.teacher + ' 선생님이 기록한 면담입니다.' }), el('div', { class: 'muted', style: 'margin:8px 0', text: '기록은 지워지지 않고 취소로 남습니다. 취소하면 퇴실 확정이 다시 막힙니다. 상담 내용은 적지 마세요(사유는 변경 기록에 남습니다).' }), rf]);
       function refresh() { if (sheet) sheet.buttons[1].disabled = busy || reason.value.trim().length < 2; }
       reason.addEventListener('input', refresh);
       sheet = UI.bottomSheet({ title: '면담 취소', content: body, actions: [
