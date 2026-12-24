@@ -152,6 +152,10 @@ function outInstantNext_(snapshot, currentIds, nowIso)   // (R17 보충, 결정 
 function outAutoSinceNext_(snapshot, currentTypes, nowIso, defaultTypes)   // (R9) → {snapshot:{types, since, widened}, since, widened, changed}
 function outDismissalGate_(violations, notes, changes, studentId, termId, ymd, opts)   // opts = outLevel_과 같음
         // (R9) → {count, level, triggerOutId, meetingNote:{id,date,teacher_email}|null, alreadyLeft, ok, reason:''|'퇴실 대상 아님'|'면담 기록 필요'|'이미 퇴실'}
+function outTermsNow_(terms, ymd)   // (R35, 결정 109) → {cur, prev} — cur = getCurrentTerm_과 같은 규칙, prev = cur 안의 날일 때 바로 앞 기간 하나
+function outCarryOver_(terms, violationsByTerm, notes, changes, studentId, ymd, opts)
+        // (R35) → {termId, carried, curTermId, prevTermId, gate, gates:{cur, prev}, dismissUntil}
+function outMeetingTeacher_(enrollments, studentId, curTermId, prevTermId)   // (R35, 결정 108·109) → {email, termId}
 
 // src/rules/MealRules.gs
 function mealEffectiveDate_(kind, requestedAt, opts)
@@ -384,6 +388,11 @@ function userClass_(v)                         // 담임 반 '1 - 03' → '1-3',
 
 - `outAutoSinceNext_(snapshot, currentTypes, nowIso, defaultTypes)`: 유형별 마지막 넓힘 시각을 스냅숏 `{types, since}`로 들고 다닌다(저장은 F4 몫). `snapshot`이 null(처음·분실)이면 기준 = `defaultTypes`(설정 기본값 `exception.auto_out_types`): 기본 그대로면 `since {}`(처음 연결 때 일괄 생성), 기본에 없는 유형은 `since = nowIso`(스냅숏을 잃어도 넓혔던 유형은 소급하지 않는다). 새로 나타난 유형은 `since = nowIso`(다시 넓혀도 덮어씀), 빠진 유형의 since는 남긴다. `widened` = 유형별 넓힌 시각 이력(오름차순, 다시 넓힐 때마다 더함, 옛 스냅숏은 since 값 하나로 시작, 마지막은 늘 `since[유형]` — since보다 늦은 값·형식이 틀린 값은 버리고 마지막이 since가 아니면 붙인다) — `reconcileAutoOuts_`의 `autoTypeSince`로 `since` 대신 넘기면 다시 넓힘 지름길이 없어진다(F4 `vioAutoSince_`가 `widened`를 넘긴다, C12 후속 #128). 괄호 설명은 떼고 비교. `changed` = 스냅숏을 새로 써야 하는지(null이면 참, 유형 집합이 같으면 거짓). 잘못된 `nowIso`는 Error.
 - `outDismissalGate_`(2OUT 퇴실 확정 관문): 이번 기간 살아 있는 OUT을 `occurred_at` → `created_at` → id 순으로 놓은 둘째가 `triggerOutId`. 면담 = status 빈칸·유효, 같은 학생, type `2OUT 학부모 면담`, **이번 기간 살아 있는 OUT에 연결**, 날짜 ≥ triggerOut 발생일. `alreadyLeft` = ymd에 학사 퇴실이거나 앞으로 **2OUT 퇴실**(살아 있는 학사 퇴실, 적용일 > ymd, memo가 `[2OUT]`로 시작하거나 reason `2OUT 퇴실`)이 잡혀 있음(2OUT 퇴실을 두 번 만들지 않게). 보통 미래 퇴실은 막지 않는다(총괄 결정 — 그 뒤 `movePlan_`이 '이후 날짜에 입퇴실 기록'으로 그 퇴실을 가리킨다). 판정 순서: `이미 퇴실` → `퇴실 대상 아님`(2건 미만) → `면담 기록 필요` → ok. `notes`에는 내용(content)을 넘기지 않는다. 결정 51: 연결한 OUT이 나중에 취소되면 그 면담은 세지 않는다(다른 2건이 남아도 다시 면담), 둘째 OUT보다 앞선 날짜의 면담도 세지 않는다. StatusRules(`statusOn_`)를 부른다.
+- **R35 결정 109 — 기간 끝에 마무리 못 한 2OUT(점검 13 ㉠, `docs/plan/out-term-end.md`):**
+  - `outTermsNow_(terms, ymd)`: `cur` = ymd가 들어 있는 기간 중 늦게 시작한 것, 없으면 이미 시작한 기간 중 가장 늦게 시작한 것(`getCurrentTerm_`과 같다 — 기간 사이 빈 날에는 막 끝난 기간). `prev` = ymd가 `cur` 안일 때만, `cur`보다 먼저 시작한 기간 중 가장 늦게 시작한 것 하나(두 칸 전은 아님). ASSUMPTION: 겹치는 기간도 먼저 시작한 것을 앞 기간으로 본다.
+  - `outCarryOver_`: `cur`·`prev` 각각 `outDismissalGate_`(그 기간 OUT만 — 기간끼리 더하지 않음)를 부르고, `prev` 관문이 `count ≥ 2`이고 `alreadyLeft`가 아니면 `carried`(지난 기간 퇴실 대상) → `termId`·`gate`는 지난 기간 것. 아니면 지금 기간 것. 두 기간 모두 퇴실 대상이면 **지난 기간이 먼저**. 면담은 `linked_violation_id`의 기간 관문만 푼다(한 면담이 두 관문을 풀지 않음). 퇴실이 잡히면 두 관문 모두 '이미 퇴실'이라 `carried`도 끝난다. 임시 퇴실 중이면 `carried` + 관문 `임시 퇴실 중`(결정 77③). 지난 OUT이 취소되어 1OUT이면 `carried` 아님. `dismissUntil` = max(지금 기간 끝 다음 날, ymd 다음 날) — ASSUMPTION: 기간 사이 빈 날에는 내일까지(지금 코드의 '이번 기간 끝 다음 날'은 빈 날에 이미 지나 확정할 수 없었다). `violationsByTerm` = `{termId: 그 기간 violations 행 전부}`(`cur`·`prev` 것만).
+  - `outMeetingTeacher_`: 면담 저장·취소·화면의 '지금 담당교사'(결정 108). 지금 기간 명단에 담당(빈칸 아님)이 있으면 그 교사, 없으면 `prevTermId` 명단의 담당. `prevTermId`는 `carried`일 때만 넘긴다. 이메일은 소문자.
+  - **연결 계약(코딩A):** `cnsGateFor_`는 `outTermsNow_`로 `cur`·`prev`를 고르고 두 기간의 `violations_<기간>`을 읽어 `outCarryOver_`를 부른다 → 면담 저장(`linked_violation_id` = `gate.triggerOutId`, 지난 기간 OUT일 수 있다)·퇴실 확정·`inoutDismissGate_`(적용일 한도 = `dismissUntil`)가 같은 결과를 쓴다. `vioMeetingInfo_`·`vioHomeInfo_`는 `carried` 학생을 '지난 기간 퇴실 대상'으로 따로 보이고, 새 기간 OUT 수(`gates.cur.count`)는 그대로 센다. 담당 판정(`studentFacts_` 대신)은 `outMeetingTeacher_`.
 - O43 회귀 테스트: 같은 묶음의 앞선 자동 OUT이 중복·유형 변경으로 `[자동]` 취소돼 있어도 since 거르기는 그대로다(`moved`는 '학생 또는 기간이 바뀌었습니다' 취소만).
 
 ## 동작 메모(R11a, 2026-11-07)
