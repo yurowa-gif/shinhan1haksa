@@ -87,32 +87,6 @@ function saveAvoidPair(input) {
   });
 }
 
-/** 범위·사유 고치기 patch = {scope?, reason?}. 학생 둘은 못 바꾼다 */
-function updateAvoidPair(id, patch) {
-  var user = requirePermission_('avoid.edit');
-  if (!patch || typeof patch !== 'object') return avdErr_('scope', '고칠 내용이 없습니다.');
-  var change = {};
-  if (patch.scope !== undefined) {
-    if (typeof patch.scope !== 'string' || AVD_SCOPES.indexOf(patch.scope) < 0) return avdErr_('scope', '적용 범위(좌석·방·둘 다)를 골라 주세요.');
-    change.scope = patch.scope;
-  }
-  if (patch.reason !== undefined) {
-    var why = avdReason_(patch.reason);
-    if (!why.ok) return why;
-    change.reason = why.value;
-  }
-  if (!Object.keys(change).length) return avdErr_('scope', '고칠 내용이 없습니다.');
-  return withLock_(function () {
-    var d = avdLoad_();
-    var row = d.pairs.filter(function (r) { return r.id === String(id || ''); })[0];
-    if (!row) return avdErr_('id', '짝을 찾을 수 없습니다. 새로 불러온 뒤 다시 해 주세요.');
-    if (!avdLive_(row)) return avdErr_('id', '이미 취소된 짝은 고칠 수 없습니다. 새로 추가해 주세요.');
-    if ((change.scope === undefined || change.scope === row.scope) && (change.reason === undefined || change.reason === (row.reason || ''))) return { ok: true, noop: true };
-    updateRecord_('avoid_pairs', row.id, change, user.email);
-    return { ok: true };
-  });
-}
-
 /** 짝 취소(삭제 아님). 이미 취소됐으면 오류 */
 function cancelAvoidPair(id) {
   var user = requirePermission_('avoid.edit');

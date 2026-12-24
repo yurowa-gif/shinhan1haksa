@@ -134,5 +134,5 @@ test('목록 응답: 고르기 종류에는 choices, 뺄 수 없는 유형은 lo
   assert.ok(/자동 1OUT/.test(locked['미인정지각']) === false, '기능이 쓰는 이름이면 그 까닭이 먼저');
   assert.strictEqual(env.call(OWNER, 'saveSetting', 'print.title', '새 제목', { current: '신한학사 출석부' }).ok, true);
   const t = items().find((i) => i.key === 'print.title');
-  assert.strictEqual(t.updatedBy, OWNER); assert.ok(t.updatedAt); assert.strictEqual(t.isDefault, false);
+  assert.ok(!('updatedBy' in t), '이메일은 내보내지 않는다'); assert.ok(t.updatedAt && typeof t.updatedByName === 'string'); assert.strictEqual(t.isDefault, false);
 });

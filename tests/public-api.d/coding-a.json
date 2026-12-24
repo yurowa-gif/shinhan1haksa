@@ -96,10 +96,6 @@
       "use": "화면",
       "guard": "requirePermission_"
     },
-    "updateAvoidPair": {
-      "use": "화면",
-      "guard": "requirePermission_"
-    },
     "cancelAvoidPair": {
       "use": "화면",
       "guard": "requirePermission_"

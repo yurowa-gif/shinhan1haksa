@@ -117,6 +117,46 @@ function readTab_(sheetName, kind, withContacts) {
   return out;
 }
 
+/**
+ * 한 열의 값이 accept(값 문자열) → true인 줄만 읽는다(readAll_과 같은 모양: _row 포함, 연락처 열 제외).
+ * 그 열만 먼저 읽어 줄 번호를 고르고, 이어지거나 가까운 줄은 한 번에 가져온다(흩어져 20덩어리를 넘으면 첫~끝 줄을 한 번에 읽고 거른다) — audit_log처럼 줄이 많고 한 줄이 큰 탭에서 '기록 보기'가 전체를 읽지 않게(T13 점검 5번).
+ * 메모(readAll_ 캐시)는 쓰지도 채우지도 않는다. 결과 순서는 시트 순서.
+ */
+function readRowsWhere_(sheetName, kind, col, accept) {
+  kind = kind || 'db';
+  var hide = sensitiveCols_(sheetName, kind);
+  var sh = getSheet_(kind, sheetName), lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  if (lastRow < 2) return [];
+  var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(cellToString_);
+  var ci = headers.indexOf(col);
+  if (ci < 0) throw new Error('열을 찾을 수 없습니다: ' + sheetName + '/' + col);
+  var colVals = sh.getRange(2, ci + 1, lastRow - 1, 1).getValues();
+  var hit = {}, runs = [];
+  for (var i = 0; i < colVals.length; i++) {
+    if (!accept(cellToString_(colVals[i][0]))) continue;
+    var rowNo = i + 2, last = runs[runs.length - 1];
+    hit[rowNo] = true;
+    // 가까운 줄(사이 30줄 이하)은 한 번에 가져온다 — 호출 횟수도 줄인다(Apps Script는 한 번 부를 때마다 느리다)
+    if (last && rowNo - last.end <= 31) last.end = rowNo; else runs.push({ start: rowNo, end: rowNo });
+  }
+  // 맞는 줄이 여기저기 흩어져 덩어리가 많으면, 첫 줄부터 끝 줄까지 한 번에 읽고 거른다(호출 수십 번보다 낫다)
+  if (runs.length > 20) runs = [{ start: runs[0].start, end: runs[runs.length - 1].end }];
+  var out = [];
+  runs.forEach(function (run) {
+    var values = sh.getRange(run.start, 1, run.end - run.start + 1, lastCol).getValues();
+    values.forEach(function (row, k) {
+      if (!hit[run.start + k]) return;
+      if (row.every(function (c) { return c === '' || c === null; })) return;
+      var obj = { _row: run.start + k };
+      for (var c = 0; c < headers.length; c++) {
+        if (headers[c] && hide.indexOf(headers[c]) < 0) obj[headers[c]] = cellToString_(row[c]);
+      }
+      out.push(obj);
+    });
+  });
+  return out;
+}
+
 function findById_(sheetName, id, kind) {
   if (id === undefined || id === null || String(id).trim() === '') return null;   // 빈 id는 어떤 줄도 가리키지 않는다(id가 빈 줄에 닿지 않게)
   var rows = readAll_(sheetName, kind);

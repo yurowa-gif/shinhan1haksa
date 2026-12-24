@@ -104,7 +104,7 @@ function setLockedOf_(key, map) {
 
 /* ───────────── 화면에서 부르는 서버 함수(관리자만) ───────────── */
 
-/** 묶음별 설정 목록: {ok, groups:[{group, items:[{key,label,help,kind,editable,def,value,isDefault,choices,locked,pair,pairLabel,updatedAt,updatedBy,updatedByName}]}], applyNote} */
+/** 묶음별 설정 목록: {ok, groups:[{group, items:[{key,label,help,kind,editable,def,value,isDefault,choices,locked,pair,pairLabel,updatedAt,updatedByName}]}], applyNote} */
 function getSettings() {
   requirePermission_('settings.view');
   var rows = setRows_(), map = setCurrentMap_(rows), names = {};
@@ -116,7 +116,7 @@ function getSettings() {
       var changed = !!(row && by && (!it.isDefault || row.updated_at !== row.created_at));
       var spec = settingSpec_(it.key);
       return Object.assign({}, it, { choices: settingChoices_(it.key, ctx), locked: setLockedOf_(it.key, map), pair: spec.pair || '', pairLabel: spec.pair ? settingSpec_(spec.pair).label : '',
-        updatedAt: changed ? String(row.updated_at || '') : '', updatedBy: changed ? by : '', updatedByName: changed && by ? (names[normalizeEmail_(by)] || '') : '' });
+        updatedAt: changed ? String(row.updated_at || '') : '', updatedByName: changed && by ? (names[normalizeEmail_(by)] || '') : '' });
     }) };
   });
   return { ok: true, groups: groups, applyNote: SET_APPLY_NOTE };

@@ -49,7 +49,7 @@ function ttcEntries_(rows, sid, month) {
 function ttcCopyPrevious_(rows, sid, month) { return ttCopyPrevious_(rows, sid, month); }
 
 function ttcAuditRows_(action) {
-  return readAll_('audit_log').filter(function (a) { return String(a.action) === action; });
+  return readRowsWhere_('audit_log', 'db', 'action', function (v) { return v === action; });   // 열 하나만 먼저 읽는다(audit_log 전체를 읽지 않게)
 }
 
 /** audit_log의 가장 최근 기록 중 그 학생·달의 것(detail JSON {s, m, …}) → 객체 또는 null */
