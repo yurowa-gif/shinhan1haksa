@@ -165,7 +165,7 @@ test('T7 시설 일지 흐름(C35): 쓰기(남의 id를 넣어도 본인 행) �
 test('T7 시설 일지 권한·유출: 함께 쓴 학생 찾기 응답은 이름·표식뿐, 그날 일지는 근무교사(오늘)·관리자만, 근무 아닌 교사·학생·학부모는 거부, 누적은 관리자만', () => {
   const env = seededEnv();
   const acc = portalAccounts(env);
-  const found = env.call(acc.A.email, 'searchFacilityStudents', acc.C.name.slice(0, 1), TODAY);
+  const found = env.call(acc.A.email, 'searchFacilityStudents', acc.C.name.slice(0, 2), TODAY);
   assert.ok(found.results.length > 0);
   found.results.forEach((r) => assert.deepStrictEqual(Object.keys(r).sort(), ['handle', 'name']));
   const text = JSON.stringify(found);

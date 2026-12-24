@@ -261,24 +261,24 @@ function cancelFacilityLog(termId, id) {
 }
 
 /**
- * 함께 쓴 학생 찾기(학생 본인). query = 이름 일부 또는 초성, date = 일지 날짜(없으면 오늘). 그날 학사 입실 중인 그 기간 학사생(본인 제외) 중 최대 8명.
- * → {ok, results:[{handle, name}], more}  이름과 불투명 표식뿐이다(학년·반·번호·학번·id·이메일 없음).
+ * 함께 쓴 학생 찾기(학생 본인). query = 이름 일부 또는 초성 **두 글자 이상**(결정 111 — 한 글자씩 넣어 이름을 모으지 못하게), date = 일지 날짜(없으면 오늘). 그날 학사 입실 중인 그 기간 학사생(본인 제외) 중 최대 8명.
+ * → {ok, results:[{handle, name}]}  이름과 불투명 표식뿐이다(학년·반·번호·학번·id·이메일 없음).
  */
 function searchFacilityStudents(query, date) {
   var user = requirePermission_('facility.write', { studentId: portalWho_().studentId });
   var me = portalWho_().studentId, today = today_();
   var d = String(date || '').trim() || today;
   var q = String(query || '').trim().slice(0, 20);
-  if (!ymdIsValid_(d) || d > today || d < ymdAddDays_(today, -FAC_PAST_DAYS) || !q.replace(/\s+/g, '')) return { ok: true, results: [], more: 0 };
+  if (!ymdIsValid_(d) || d > today || d < ymdAddDays_(today, -FAC_PAST_DAYS) || q.replace(/\s+/g, '').length < 2) return { ok: true, results: [] };
   var term = termOnDate_(d, readAll_('terms'));
-  if (!term) return { ok: true, results: [], more: 0 };
+  if (!term) return { ok: true, results: [] };
   var eligible = facEligible_(term, d, readAll_('enrollments'), readAll_('status_changes'));
   var hits = [];
   readAll_('students').forEach(function (s) {
     if (s.id !== me && eligible[s.id] && facNameMatch_(q, s.name)) hits.push(s);
   });
   hits.sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
-  return { ok: true, results: hits.slice(0, 8).map(function (s) { return { handle: facHandle_(s.id), name: s.name }; }), more: Math.max(0, hits.length - 8) };
+  return { ok: true, results: hits.slice(0, 8).map(function (s) { return { handle: facHandle_(s.id), name: s.name }; }) };   // 더 있는지·몇 명인지는 알려 주지 않는다(결정 111)
 }
 
 /* ───────────── 근무교사·관리자: 그날 일지 ───────────── */
