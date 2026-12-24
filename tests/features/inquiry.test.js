@@ -289,6 +289,49 @@ test('원본 정리 목록: 일괄 퇴실(졸업)은 leaveKind 졸업, 그 밖�
   }
 });
 
+test('T13 #11: 원본 만들기·휴지통 보내기는 락 밖, 시트 쓰기만 락 안 — 쓰기가 실패하거나 새 기록이 없으면 만든 원본은 휴지통으로', () => {
+  const x = makeEnv('2028-03-10T20:00:00');
+  const seen = { store: [], write: [] };
+  const run = (fn) => plain(x.env.as(STUDENT, (c) => {
+    const store = c.iqfStoreFile_, ba = c.bulkAppend_;
+    c.iqfStoreFile_ = (...a) => { seen.store.push(c.LockService.getScriptLock().hasLock()); return store(...a); };
+    c.bulkAppend_ = (...a) => { if (a[0] === 'inquiry_records' || String(a[0]).indexOf('inq') === 0) seen.write.push(c.LockService.getScriptLock().hasLock()); return ba(...a); };
+    try { return fn(c, ba); } finally { c.iqfStoreFile_ = store; c.bulkAppend_ = ba; }
+  }));
+  const r = run((c) => c.uploadInquiryFile(FILE, true));
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  assert.deepStrictEqual(seen.store, [false], '원본 만들기는 락 밖');
+  assert.ok(seen.write.length && seen.write.every((v) => v === true), '시트 쓰기는 락 안: ' + seen.write);
+  // 같은 파일 다시 → 새 기록 0건이라 원본을 만들지 않는다
+  const n = Object.keys(x.env.drive.files).length;
+  assert.strictEqual(run((c) => c.uploadInquiryFile(FILE, true)).added, 0);
+  assert.strictEqual(Object.keys(x.env.drive.files).length, n, '새 기록이 없으면 파일을 만들지 않는다');
+  // 시트 쓰기가 실패하면 만든 원본은 휴지통
+  const x2 = makeEnv('2028-03-10T20:00:00');
+  assert.throws(() => x2.env.as(STUDENT, (c) => { c.bulkAppend_ = () => { throw new Error('시트 오류'); }; return c.uploadInquiryFile(FILE, true); }), /시트 오류/);
+  const made = Object.values(x2.env.drive.files).filter((f) => /^inquiry_/.test(f.name || ''));
+  assert.ok(made.length >= 1 && made.every((f) => f.trashed), '실패하면 원본은 휴지통: ' + JSON.stringify(made.map((f) => [f.name, f.trashed])));
+  assert.strictEqual(x2.rows().length, 0, '행은 쓰지 않았다');
+});
+
+test('T13 #11: 원본 정리의 Drive 휴지통 호출은 락 밖, 시트 행 변경만 락 안', () => {
+  const x = makeEnv('2028-03-10T20:00:00');
+  upload(x, FILE, true);
+  x.env.asOwner((c) => c.appendRecord_('status_changes', { student_id: x.me.id, item: '학사', value: '퇴실', effective_date: '2027-03-09', effective_date_auto: '2027-03-09', requested_at: '2027-03-09T09:00:00',
+    reason: '', doc_submitted: '', linked_change_id: '', source: 'F6', status: '유효', memo: '', cancel_reason: '' }, ADMIN));
+  const seen = { trash: [], write: [] };
+  const r = plain(x.env.as(ADMIN, (c) => {
+    const real = c.DriveApp.getFileById, bu = c.bulkUpdateRecords_;
+    c.DriveApp = Object.assign({}, c.DriveApp, { getFileById: (id) => { const f = real(id); const st = f.setTrashed; return Object.assign({}, f, { setTrashed: (t) => { seen.trash.push(c.LockService.getScriptLock().hasLock()); return st.call(f, t); } }); } });
+    c.bulkUpdateRecords_ = (...a) => { seen.write.push(c.LockService.getScriptLock().hasLock()); return bu(...a); };
+    return c.cleanupInquiryFiles([x.me.id]);
+  }));
+  assert.deepStrictEqual([r.ok, r.deleted, r.failed], [true, 1, 0]);
+  assert.deepStrictEqual(seen.trash, [false], '휴지통 호출은 락 밖');
+  assert.deepStrictEqual(seen.write, [true], '행 변경은 락 안');
+  assert.ok(x.rows().every((q) => q.status === '취소' && q.file_id === ''));
+});
+
 test('원본 파일이 만들어지면서 공유를 물려받으면(폴더는 비공유) 휴지통으로 보내고 멈춘다 — 행 없음(T13 9번)', () => {
   for (const inherit of [{ copySharing: 'ANYONE_WITH_LINK' }, { copyViewers: ['someone@example.com'] }]) {
     const x = makeEnv();
@@ -299,4 +342,25 @@ test('원본 파일이 만들어지면서 공유를 물려받으면(폴더는 �
     assert.strictEqual(made[0].trashed, true, '휴지통으로 보냈다 ' + JSON.stringify(inherit));
     assert.strictEqual(x.rows().length, 0, '시트에는 아무것도 쓰지 않는다');
   }
+});
+
+test('T13 #11 틈: 휴지통으로 보낸 뒤 락 안 재조회에서 대상이 아니게 된 파일(복학)은 휴지통에서 되살리고 행은 그대로, 건수를 알린다', () => {
+  const x = makeEnv('2028-03-10T20:00:00');
+  upload(x, FILE, true);
+  const fileId = x.rows()[0].file_id;
+  x.env.asOwner((c) => c.appendRecord_('status_changes', { student_id: x.me.id, item: '학사', value: '퇴실', effective_date: '2027-03-09', effective_date_auto: '2027-03-09', requested_at: '2027-03-09T09:00:00',
+    reason: '', doc_submitted: '', linked_change_id: '', source: 'F6', status: '유효', memo: '', cancel_reason: '' }, ADMIN));
+  const a0 = x.env.rows('audit_log').length;
+  const r = plain(x.env.as(ADMIN, (c) => {
+    const real = c.DriveApp.getFileById;
+    c.DriveApp = Object.assign({}, c.DriveApp, { getFileById: (id) => { const f = real(id); const st = f.setTrashed; return Object.assign({}, f, { setTrashed: (t) => {
+      const out = st.call(f, t);
+      if (t === true) { const q = c.readAll_('status_changes').find((z) => z.student_id === x.me.id && z.value === '퇴실'); c.updateRecord_('status_changes', q.id, { status: '취소' }, ADMIN); }   // 휴지통 직후 복학
+      return out; } }); } });
+    return c.cleanupInquiryFiles([x.me.id]);
+  }));
+  assert.deepStrictEqual([r.ok, r.deleted, r.revived, r.reviveFailed], [true, 0, 1, 0], JSON.stringify(r));
+  assert.strictEqual(x.env.drive.files[fileId].trashed, false, '되살렸다');
+  assert.ok(x.rows().every((q) => q.status === '유효' && q.file_id === fileId), '행은 그대로');
+  assert.ok(x.env.rows('audit_log').slice(a0).some((q) => /1개 되살림/.test(JSON.stringify(q))), 'audit에 되살린 건수');
 });

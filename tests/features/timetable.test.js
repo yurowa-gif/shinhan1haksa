@@ -293,3 +293,18 @@ test('대신 입력한 시간표는 확인을 거둘 수 없고(규칙), 확정�
   assert.strictEqual(enter(x, x.teacher, { entries: [] }).ok, true);
   assert.deepStrictEqual(x.live().map((q) => [q.code, q.status]), [['없음', '확정']]);
 });
+
+test('R34: 가짜 자료(방학 블록 없음)에서도 8월·1월에 고를 블록이 출석부와 같이 나온다(전에는 0개), 안내는 없다', () => {
+  const x = makeEnv();
+  x.env.asOwner((c) => {
+    const have = c.readAll_('terms');
+    const add = [['가짜 여름방학', '방학', '2027-07-18', '2027-08-16'], ['가짜 2학기', '학기', '2027-08-17', '2028-01-05'], ['가짜 겨울방학', '방학', '2028-01-06', '2028-02-28']]
+      .filter((w) => !have.some((t) => t.start_date === w[2])).map((w) => ({ name: w[0], type: w[1], start_date: w[2], end_date: w[3], career_due: '', memo: '가짜 데이터' }));
+    if (add.length) c.bulkAppend_('terms', add, ADMIN);
+  });
+  ['2027-08', '2028-01'].forEach((mo) => {
+    const r = plain(x.env.asOwner((c) => c.ttcSlots_(mo)));
+    ['월', '금', '토', '일'].forEach((w) => assert.ok(r.slots[w].length > 0, mo + ' ' + w));
+    assert.deepStrictEqual([r.mixed, r.notice], [false, ''], mo);
+  });
+});

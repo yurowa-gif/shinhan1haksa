@@ -13,6 +13,7 @@
   .us-class .field { flex: 1 1 120px; }
   .us-fix { margin: 0 0 12px; }
   .us-note { margin: 12px 0; }
+  .ld-detail .fix { color: var(--warn); margin: 8px 0; word-break: keep-all; }   /* 역할·담임 반 오류도 칸 오류와 같은 색(D28 검토) */
 </style>
 <script>
   /**
@@ -75,9 +76,8 @@
       });
       head.appendChild(box);
       head.appendChild(el('div', { class: 'us-note' }, [el('b', { text: '학생·학부모 계정은 여기에 없습니다' }),
-        el('div', { class: 'muted', text: '학생과 학부모 계정은 "명단 올리기"에서 관리합니다. 이 화면에서는 고칠 수 없습니다.' }),
-        UI.rowLink({ href: appHref('page=roster'), text: '명단 올리기 열기' })]));
-      head.appendChild(portalCard());
+        el('div', { class: 'muted', text: '학생과 학부모 계정은 "명단 올리기"에서 만들고 고칩니다. 이 화면에서는 계정 하나를 이메일로 찾아 켜거나 끄는 것만 할 수 있습니다.' }),
+        UI.rowLink({ href: appHref('page=roster'), text: '명단 올리기 열기' }), portalCard()]));   // 한 카드로: 위 문장과 아래 찾기 칸이 어긋나지 않게(D28 검토)
     }
     /* ───────── 학생·학부모 계정 찾기(켜기·끄기만) ─────────
        손으로 꺼진 학생·학부모 계정을 켜는 길이 없어서, 이메일 한 개로 그 계정 한 줄만 찾아 켜기·끄기만 한다. 목록은 싣지 않고 교사 계정이 있는지도 알려 주지 않는다. */
@@ -114,7 +114,7 @@
       }
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); find(); } });
       drawRes();
-      return el('div', { class: 'us-note' }, [el('b', { text: '학생·학부모 계정 찾기' }), el('div', { class: 'muted', text: '꺼진 학생·학부모 계정을 켜거나, 계정 하나를 끕니다. 이메일 한 개로 그 계정만 찾습니다.' }), f,
+      return el('div', { class: 'us-note' }, [el('b', { text: '계정 하나 찾아 켜기·끄기' }), el('div', { class: 'muted', text: '꺼진 학생·학부모 계정을 다시 켜거나, 계정 하나를 끕니다. 목록은 보이지 않고, 적은 이메일의 계정만 찾습니다.' }), f,
         el('button', { type: 'button', class: 'btn secondary', text: '찾기', onclick: find }), res]);
     }
     function drawListBar() { setBar([{ text: '교사 추가', kind: 'primary', onclick: function () { Nav.go('add'); goAdd(false); } }]); }

@@ -147,6 +147,9 @@ function permissions_() {
     'counsel.agreement.publish': { roles: ['student'] },
     // 교육과정 올리기(S6-1, 결정 102): 편제표·권장 이수 과목을 설정 시트에 올린다. 관리자만. 읽기는 서버 내부 함수(plan.view를 거친 기능이 쓴다)
     'curriculum.edit': { roles: ['admin'] },
+    // 설정 화면(C54, 8단계): settings 탭의 값 고치기. 관리자만. 키를 만들거나 없애지 않는다(값 바꾸기만)
+    'settings.view': { roles: ['admin'] },
+    'settings.edit': { roles: ['admin'] },
     // 학생 타임라인(F17, 교사용): 프로필·계획·탐구·상담·OUT·출결 요약
     'timeline.view': { roles: ['admin', 'hall_teacher', 'homeroom'], scope: 'student', noDuty: true, pastAssigned: true },
     'timeline.list': { roles: ['admin', 'hall_teacher', 'homeroom'] },   // 학생 고르기·화면 열기(역할만, 학생별 범위는 getTimelineRoster가 계산하고 한 명은 timeline.view가 다시 판정)

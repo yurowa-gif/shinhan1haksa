@@ -303,6 +303,18 @@
     "addPlanFeedback": {
       "use": "화면",
       "guard": "requirePermission_"
+    },
+    "getSettings": {
+      "use": "화면",
+      "guard": "requirePermission_"
+    },
+    "previewSetting": {
+      "use": "화면",
+      "guard": "requirePermission_"
+    },
+    "saveSetting": {
+      "use": "화면",
+      "guard": "requirePermission_"
     }
   }
 }

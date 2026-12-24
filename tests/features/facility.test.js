@@ -218,3 +218,27 @@ test('순수: 시설 목록·초성 검색·겹침·분·누적 계산', () => {
   const rep = f('facReport_', [{ status: '유효', date: TODAY, student_id: 's1', companions: 's2,s1,s2', start: '15:00', end: '16:00' }, { status: '취소', date: TODAY, student_id: 's1', companions: '', start: '15:00', end: '16:00' }], TODAY, TODAY);
   assert.deepStrictEqual(rep.byStudent, { s1: { days: { [TODAY]: 60 }, total: 60, count: 1 }, s2: { days: { [TODAY]: 60 }, total: 60, count: 1 } });
 });
+
+test('T13 #12: 시설 표식 소금은 락 안에서 다시 읽고 만든다 — 처음 쓸 때 한 번만 만들어지고, 이미 있으면 락 없이 읽는다', () => {
+  const x = seeded();
+  const locks = [];
+  const salt = () => x.env.asOwner((c) => c.PropertiesService.getScriptProperties().getProperty('FAC_HANDLE_SALT'));
+  if (salt()) x.env.asOwner((c) => c.PropertiesService.getScriptProperties().deleteProperty('FAC_HANDLE_SALT'));
+  const h1 = plain(x.env.as(STUDENT, (c) => {
+    const ws = c.withLock_;
+    c.withLock_ = (fn, w) => ws(() => { locks.push(c.LockService.getScriptLock().hasLock()); return fn(); }, w);
+    try { return c.facHandle_('a1'); } finally { c.withLock_ = ws; }
+  }));
+  assert.deepStrictEqual(locks, [true], '만들 때는 락 안');
+  assert.ok(salt(), '소금이 저장됨');
+  // 다른 사람이 그사이 먼저 만들어 둔 경우: 락 안에서 다시 읽어 그 값을 쓴다
+  x.env.asOwner((c) => c.PropertiesService.getScriptProperties().deleteProperty('FAC_HANDLE_SALT'));
+  const h2 = plain(x.env.as(STUDENT, (c) => {
+    const ws = c.withLock_;
+    c.withLock_ = (fn, w) => ws(() => { c.PropertiesService.getScriptProperties().setProperty('FAC_HANDLE_SALT', 'other-salt'); return fn(); }, w);
+    try { return c.facHandle_('a1'); } finally { c.withLock_ = ws; }
+  }));
+  assert.strictEqual(salt(), 'other-salt', '이미 만들어진 소금을 덮어쓰지 않는다');
+  assert.notStrictEqual(h1, h2);
+  assert.strictEqual(plain(x.env.as(STUDENT, (c) => c.facHandle_('a1'))), h2, '이후에는 같은 표식');
+});
