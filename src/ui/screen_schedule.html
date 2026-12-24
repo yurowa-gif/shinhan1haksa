@@ -20,12 +20,14 @@
 <script>
   /** 자습 일정·블록 화면(C4): 달력 목록 + 날짜 수정 + 요일 유형별 블록 편집. */
   function renderScreen(root) {
-    var state = { data: null, month: '', day: null };
+    var P = window.SCREEN_PARAMS || {};   // 방학 블록 안내 링크: ?term=방학&daytype=sun (서버가 허용 값만 넘긴다)
+    var state = { data: null, month: '', day: null, blkTerm: P.term === '방학' ? '방학' : '학기', blkDay: P.daytype || '' };
+    var vacBox = el('div');   // 방학 블록 안내(결정 112): 달력 위에 한 번만 그린다
     var calBox = el('div', { class: 'card' });
     var dayBox = el('div', { class: 'card' });
     var blkBox = el('div', { class: 'card' });
     var batchBox = el('div', { class: 'card' });
-    root.appendChild(calBox); root.appendChild(dayBox); root.appendChild(batchBox); root.appendChild(blkBox);
+    root.appendChild(vacBox); root.appendChild(calBox); root.appendChild(dayBox); root.appendChild(batchBox); root.appendChild(blkBox);
 
     function monthShift(m, n) {
       var p = m.split('-'); var d = new Date(Date.UTC(+p[0], +p[1] - 1 + n, 1));
@@ -51,8 +53,22 @@
           var again = data.days.filter(function (d) { return d.date === state.day.date; })[0];
           state.day = again || null;
         }
-        drawCal(); drawDay(note); drawBatch(); drawBlocks();
+        drawVac(); drawCal(); drawDay(note); drawBatch(); drawBlocks();
+        if (P.term && !state.scrolled) { state.scrolled = true; blkBox.style.scrollMarginTop = '88px'; blkBox.scrollIntoView(); }   // 안내 링크로 들어온 첫 화면만: 기간 유형 칸이 고정 머리말 아래에 보이게(달 넘기기·저장 뒤에는 다시 움직이지 않는다)
       }).catch(function (err) { clear(calBox); showError(calBox, err); });
+    }
+
+    /** 방학 블록 안내(관리자에게만 서버가 준다): 지금이거나 60일 안인 방학에 시간을 넣지 않은 요일 + 블록 칸으로 가는 단추 */
+    function drawVac() {
+      clear(vacBox);
+      var gaps = state.data.vacationGaps || [];
+      gaps.forEach(function (g) {
+        vacBox.appendChild(el('div', { class: 'cal-warn', style: 'word-break:keep-all' }, [el('div', { text: g.text }),
+          el('button', { type: 'button', class: 'btn secondary', style: 'margin-top:8px', text: g.missing[0].label + ' 방학 시간 넣기', onclick: function () {
+            state.blkTerm = '방학'; state.blkDay = g.missing[0].dayType; drawBlocks(); blkBox.style.scrollMarginTop = '88px'; blkBox.scrollIntoView();
+          } })]));
+      });
+      if (gaps.length) vacBox.appendChild(el('div', { class: 'muted', style: 'word-break:keep-all;margin-bottom:8px', text: '방학에 아예 자습을 하지 않는 요일은 아래 "기간 일괄 설정"에서 \'운영 안 함\'으로 넣어 주세요. 그러면 이 안내에서 빠집니다.' }));
     }
 
     function drawCal() {
@@ -202,6 +218,13 @@
       blkBox.appendChild(el('div', { class: 'muted', text: '출석부 칸의 시간대입니다. 방학 블록이 없으면 학기 블록을 같이 씁니다.' }));
       var term = el('select', {}, [el('option', { value: '학기', text: '학기' }), el('option', { value: '방학', text: '방학' })]);
       var dtype = el('select', {}, state.data.dayTypes.map(function (t) { return el('option', { value: t, text: dtName(t) }); }));
+      term.value = state.blkTerm;
+      if (state.blkTerm === '방학' && !state.blkDay) {   // 링크에 요일이 없으면 방학 블록이 비어 있는 첫 요일로 연다(안내에 나온 요일을 먼저)
+        var gapDays = ((state.data.vacationGaps || [])[0] || { missing: [] }).missing.map(function (m) { return m.dayType; });
+        var empty = state.data.dayTypes.filter(function (t) { return !(state.data.blockGroups['방학|' + t] || []).length; });
+        state.blkDay = gapDays[0] || empty[0] || '';
+      }
+      if (state.blkDay && state.data.dayTypes.indexOf(state.blkDay) >= 0) dtype.value = state.blkDay;
       blkBox.appendChild(el('div', { style: 'margin-top:12px' }, [localField('기간 유형', term, 'term'), localField('요일 유형', dtype, 'dtype')]));
       var rowsBox = el('div'); var msg = el('div');
       blkBox.appendChild(rowsBox); blkBox.appendChild(msg);
@@ -209,6 +232,7 @@
       function fill() {
         var key = term.value + '|' + dtype.value;
         var g = state.data.blockGroups[key] || [];
+        state.blkTerm = term.value; state.blkDay = dtype.value;
         var suggested = !g.length && (state.data.suggestedBlocks || {})[key];
         if (suggested) g = suggested;   // 휴일처럼 아직 없는 유형은 제안 틀을 채워 보여 준다(저장해야 생김)
         rows = g.map(function (b) { return { start: b.start, end: b.end }; });
@@ -217,7 +241,16 @@
       function redraw() {
         clear(rowsBox);
         if (rows.length && !(state.data.blockGroups[term.value + '|' + dtype.value] || []).length) rowsBox.appendChild(el('div', { class: 'cal-warn', text: '아직 저장되지 않은 제안 틀입니다. 맞으면 [블록 저장]을 눌러야 적용됩니다.' }));
-        if (!rows.length) rowsBox.appendChild(el('div', { class: 'muted', text: '이 유형에는 블록이 없습니다.' + (term.value === '방학' ? ' (학기 블록을 씁니다)' : '') }));
+        if (!rows.length) {
+          if (term.value === '방학') {   // 방학은 학기와 다르다(결정 112): 미리 채우지 않는다. 눌렀을 때만 학기 시간을 제안 틀로 불러온다(저장해야 생김)
+            rowsBox.appendChild(el('div', { class: 'muted', style: 'word-break:keep-all', text: '아직 넣지 않음 — 지금은 학기 블록을 빌려 씁니다.' }));
+            if (state.data.canEdit) rowsBox.appendChild(el('button', { type: 'button', class: 'btn secondary', style: 'margin-top:8px', text: '학기 시간 불러와서 고치기', onclick: function () {
+              var key = '학기|' + dtype.value, g = state.data.blockGroups[key] || (state.data.suggestedBlocks || {})[key] || [];
+              if (!g.length) { UI.toast('이 요일에는 학기 시간도 없습니다. 직접 넣어 주세요.', { kind: 'warn' }); return; }
+              rows = g.map(function (b) { return { start: b.start, end: b.end }; }); redraw();
+            } }));
+          } else rowsBox.appendChild(el('div', { class: 'muted', text: '이 유형에는 블록이 없습니다.' }));
+        }
         rows.forEach(function (r, i) {
           var s = el('input', { type: 'text', inputmode: 'numeric', placeholder: '시작 18:00', 'aria-label': (i + 1) + '번 블록 시작' });
           var e = el('input', { type: 'text', inputmode: 'numeric', placeholder: '끝 20:00', 'aria-label': (i + 1) + '번 블록 끝' });
@@ -245,7 +278,7 @@
             r.errors.forEach(function (er) { msg.appendChild(el('div', { class: 'fix', text: (er.index + 1) + '번째 블록: ' + er.message })); });
             return;
           }
-          call('getScheduleData', state.month).then(function (data) { state.data = data; drawCal(); drawBlocks('저장했습니다.'); });
+          call('getScheduleData', state.month).then(function (data) { state.data = data; drawVac(); drawCal(); drawBlocks('저장했습니다.'); });
         }).catch(function (err) { save.disabled = false; clear(msg); showError(msg, err); });
       });
       fill();

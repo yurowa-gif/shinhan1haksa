@@ -168,6 +168,50 @@ function calKnownDayTypes_(blocks) {
   return Object.keys(seen);
 }
 
+/* ───────────── 방학 블록 안내(C59, 결정 112) ───────────── */
+
+/**
+ * 순수: 규칙(vacationBlockGaps_)이 준 '방학 블록이 없는 요일 유형'에서, 그 방학에 남은 그 요일 날짜가 모두 '운영 안 함'(또는 남은 날이 없음)인 것을 뺀다 —
+ * 빌려 쓸 학기 시간이 쓰일 날이 없으니 알릴 필요가 없다. 기본 네 유형만 살핀다(holiday 같은 다른 유형은 날짜별 일정으로만 생기므로 그대로 알린다).
+ * gaps = vacationBlockGaps_ 결과, daySchedules = day_schedules 행, ymd = 오늘. → 빠진 유형이 남은 방학만(missing 줄인 사본)
+ */
+function calVacFilter_(gaps, daySchedules, ymd) {
+  var BASE = ['mon_thu', 'fri', 'sat', 'sun'], out = [];
+  (gaps || []).forEach(function (g) {
+    var from = g.start_date > ymd ? g.start_date : ymd;
+    var missing = g.missing.filter(function (m) {
+      if (BASE.indexOf(m.dayType) < 0) return true;
+      var running = 0;
+      for (var x = from, i = 0; x <= g.end_date && i < 400; x = ymdAddDays_(x, 1), i++) {
+        var ds = pickDaySchedule_(daySchedules, x);
+        var dt = (ds && ruleStr_(ds.day_type)) || baseDayType_(x);
+        if (dt === m.dayType && (!ds || schedOperatingParse_(ds.operating).value)) running++;
+      }
+      return running > 0;
+    });
+    if (missing.length) out.push({ termId: g.termId, name: g.name, start_date: g.start_date, end_date: g.end_date, missing: missing });
+  });
+  return out;
+}
+
+/**
+ * 관리자 안내용: 지금이거나 60일 안에 시작하는 방학 중 방학 블록이 없는 요일이 있는 것(읽기만).
+ * 방학이 그 기간에 없으면 terms만 읽고 끝낸다(blocks·day_schedules를 읽지 않는다 — 홈 읽기 횟수가 늘지 않게).
+ * → [{termId, name, startKo, ongoing, missing:[{dayType, label}], text}]
+ */
+function calVacationGaps_(ymd) {
+  var terms = readAll_('terms'), horizon = ymdAddDays_(ymd, 60);
+  var near = terms.some(function (t) { return ruleStr_(t.type) === '방학' && ruleStr_(t.end_date) >= ymd && ruleStr_(t.start_date) <= horizon; });
+  if (!near) return [];
+  var gaps = calVacFilter_(vacationBlockGaps_(terms, readAll_('blocks'), ymd), readAll_('day_schedules'), ymd);
+  return gaps.map(function (g) {
+    var ongoing = g.start_date <= ymd, startKo = ymdKo_(g.start_date).replace(/\(.\)$/, '');
+    var days = g.missing.map(function (m) { return m.label; }).join('·');
+    return { termId: g.termId, name: g.name, startKo: startKo, ongoing: ongoing, missing: g.missing,
+      text: g.name + '(' + (ongoing ? '지금 진행 중' : startKo + ' 시작') + ')의 자습 시간을 아직 넣지 않았습니다(' + days + '). 넣지 않으면 학기 시간으로 출석부가 나옵니다.' };
+  });
+}
+
 /* ───────────── 화면이 최신인가 확인(token) ───────────── */
 
 var CAL_STALE_MSG = '다른 선생님이 먼저 바꿨습니다. 새로 불러온 뒤 다시 해 주세요.';
@@ -216,6 +260,7 @@ function getScheduleData(month) {
     days: calMonthPlans_(m, ctx),
     blockGroups: groups,
     dayTypeNames: CAL_DAY_TYPE_KO,
+    vacationGaps: hasAnyAllowedRole_(user.roles, permissions_()['schedule.edit'].roles) ? calVacationGaps_(today_()) : [],   // 관리자에게만(결정 112, C59)
     suggestedBlocks: { '학기|holiday': CAL_HOLIDAY_BLOCKS.map(function (b) { return { start: b[0], end: b[1] }; }) },
     dayTypes: CAL_BASE_DAY_TYPES.concat(calKnownDayTypes_(ctx.blocks).filter(function (t) { return CAL_BASE_DAY_TYPES.indexOf(t) < 0; })),
     defaults: ctx.defaults
