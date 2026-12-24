@@ -223,3 +223,19 @@ test('학생·학부모 계정 끄기·켜기: active만 바뀌고(역할·이�
   assert.ok(on.ok && on.account.active === true);
   assert.strictEqual(who().registered, true, '켜면 돌아온다');
 });
+
+test('끄기 경고: 기간 사이(지난 기간이 끝나고 새 기간 시작 전)에는 가장 가까운 다음 기간의 담당 학생으로 센다', () => {
+  const env = makeEnv();
+  const t = row(env, T1);
+  const cur = env.rows('terms').sort((a, b) => (a.start_date < b.start_date ? 1 : -1))[0];
+  const mine = env.rows('enrollments').filter((e) => e.teacher_email === T1 && e.term_id === cur.id);
+  assert.ok(mine.length > 0);
+  env.asOwner((c) => c.updateRecord_('terms', cur.id, { end_date: '2027-03-01' }, ADMIN));
+  const w0 = prev(env, { email: T1, name: t.name, roles: ['hall_teacher'], active: false }).warnings;
+  assert.ok(w0.some((x) => new RegExp('담당 학생 ' + mine.length + '명').test(x)), '다음 기간이 아직 없으면 지난 기간 그대로(전과 같다): ' + JSON.stringify(w0));
+  const nt = env.asOwner((c) => c.appendRecord_('terms', Object.assign({}, cur, { id: undefined, start_date: '2027-03-20', end_date: '2027-07-20', name: '가짜 다음 기간' }), ADMIN));
+  const nid = (nt && nt.id) || env.rows('terms').find((x) => x.start_date === '2027-03-20').id;
+  mine.slice(0, 2).forEach((e) => env.asOwner((c) => c.appendRecord_('enrollments', Object.assign({}, e, { id: undefined, term_id: nid }), ADMIN)));
+  const w = prev(env, { email: T1, name: t.name, roles: ['hall_teacher'], active: false }).warnings;
+  assert.ok(w.some((x) => /담당 학생 2명/.test(x)), JSON.stringify(w));
+});

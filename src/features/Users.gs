@@ -58,7 +58,11 @@ function getUserList() {
 
 /** 이번 기간 이 교사가 담당인 학생 수 */
 function usrAssignedCount_(email) {
-  var term = getCurrentTerm_();
+  var term = getCurrentTerm_(), t = today_();
+  if (!term || String(term.end_date) < t) {   // 기간 사이(방학 끝~새 학기 직전)에는 가장 가까운 다음 기간으로 센다 — 새 학기 직전에 끄는 경우가 흔하다
+    var next = readAll_('terms').filter(function (x) { return x.start_date && String(x.start_date) > t; }).sort(function (p, q) { return p.start_date < q.start_date ? -1 : 1; })[0];
+    term = next || term;
+  }
   if (!term) return 0;
   var e = normalizeEmail_(email), seen = {};
   readAll_('enrollments').forEach(function (x) { if (x.term_id === term.id && normalizeEmail_(x.teacher_email) === e) seen[x.student_id] = true; });
