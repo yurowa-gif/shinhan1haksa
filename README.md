@@ -13,7 +13,7 @@ src/                 clasp로 올라가는 코드(rootDir)
   Auth.gs            requirePermission_(action, context), 역할·범위 판정
   Db.gs              시트 읽기·쓰기, LockService, audit_log
   Schema.gs          탭·열 정의, 역할 코드, 설정 기본값
-  Setup.gs           setup(), addUser() — 편집기에서 소유자만 실행
+  Setup.gs           setup(), addUser() — 편집기에서 소유자만 실행(교사 계정 운영은 관리자 화면 "교사 계정", 8단계)
   dev/FakeData.gs    가짜 학생 30명 생성(seedFakeData)
   dev/FakeSeats.gs   가짜 좌석 배치(1층 146석, SA실 남 17·여 34석)
   ui/                화면(Index + 역할별 home_*.html, Diag, NoAccess, 공통 컴포넌트 Components)
