@@ -127,7 +127,7 @@ function userGuard_(before, next, users, ctx) {
   ['attendance', 'duty_manager'].forEach(function (r) {
     if (lost(r) && !others(r)) warnings.push(USER_ROLE_KO[r] + '이 이 선생님 한 분뿐입니다. ' + (next.active ? '빼면 ' : '끄면 ') + only[r]);
   });
-  if (lost('hall_teacher') && Number(counts.assignedStudents) > 0) warnings.push('담당 학생 ' + Number(counts.assignedStudents) + '명이 이 선생님 이름으로 남아 있습니다. 담당 선생님을 먼저 바꿔 주세요.');
-  if (!next.active && Number(counts.dutyLeft) > 0) warnings.push('앞으로 남은 근무 ' + Number(counts.dutyLeft) + '일이 이 선생님 이름으로 남아 있습니다. 근무표를 먼저 바꿔 주세요.');
+  if (lost('hall_teacher') && Number(counts.assignedStudents) > 0) warnings.push('담당 학생 ' + Number(counts.assignedStudents) + '명이 이 선생님 이름으로 남아 있습니다. 담당 선생님을 바꿔 주세요. 바꾸기 전까지는 이 학생들의 상담 신청·피드백을 맡을 선생님이 없습니다.');
+  if (!next.active && Number(counts.dutyLeft) > 0) warnings.push('앞으로 남은 근무 ' + Number(counts.dutyLeft) + '일이 이 선생님 이름으로 남아 있습니다. 근무표를 바꿔 주세요. 바꾸기 전까지는 그날 근무 칸에 이 선생님 이름이 그대로 나옵니다.');
   return { errors: [], warnings: warnings };
 }

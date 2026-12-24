@@ -49,7 +49,7 @@ test('고치기: 이메일은 그대로, 학생·학부모 계정은 못 고침,
   assert.match(ck({ id: 'zz', name: 'x', roles: 'hall_teacher' }).errors[0], /계정을 찾을 수 없습니다/);
   assert.match(ck({ id: 'a1', name: 'x', roles: 'hall_teacher' }).errors[0], /^관리자가 한 분뿐이라 뺄 수 없습니다\. 다른 선생님을 먼저 관리자로 정해 주세요\.$/, '마지막 관리자의 admin 빼기');
   const w = ck({ id: 't1', name: 'x', roles: 'homeroom', homeroomClass: '2-1' }, { selfEmail: 'admin1@example.com', counts: { assignedStudents: 5 } });
-  assert.deepStrictEqual([w.ok, w.warnings], [true, ['담당 학생 5명이 이 선생님 이름으로 남아 있습니다. 담당 선생님을 먼저 바꿔 주세요.']]);
+  assert.deepStrictEqual([w.ok, w.warnings], [true, ['담당 학생 5명이 이 선생님 이름으로 남아 있습니다. 담당 선생님을 바꿔 주세요. 바꾸기 전까지는 이 학생들의 상담 신청·피드백을 맡을 선생님이 없습니다.']]);
   assert.deepStrictEqual(ck({ id: 'd1', name: 'x', roles: 'duty_manager' }).warnings, ['출결 담당이 이 선생님 한 분뿐입니다. 빼면 사전 특이사항을 확인할 사람이 없습니다.']);
 });
 
@@ -63,7 +63,7 @@ test('끄기·켜기: 자기 자신은 못 끔, 마지막 켜진 관리자는 �
   assert.strictEqual(act('a1', false, { selfEmail: 'teacher1@example.com' }, offAdmin2).ok, false, '꺼진 관리자는 세지 않는다');
   const t = act('t1', false, { selfEmail: 'admin1@example.com', counts: { assignedStudents: 3, dutyLeft: 2 } });
   assert.deepStrictEqual(t, { ok: true, patch: { active: 'FALSE' }, errors: [],
-    warnings: ['담당 학생 3명이 이 선생님 이름으로 남아 있습니다. 담당 선생님을 먼저 바꿔 주세요.', '앞으로 남은 근무 2일이 이 선생님 이름으로 남아 있습니다. 근무표를 먼저 바꿔 주세요.'] });
+    warnings: ['담당 학생 3명이 이 선생님 이름으로 남아 있습니다. 담당 선생님을 바꿔 주세요. 바꾸기 전까지는 이 학생들의 상담 신청·피드백을 맡을 선생님이 없습니다.', '앞으로 남은 근무 2일이 이 선생님 이름으로 남아 있습니다. 근무표를 바꿔 주세요. 바꾸기 전까지는 그날 근무 칸에 이 선생님 이름이 그대로 나옵니다.'] });
   assert.deepStrictEqual(act('d1', false).warnings, ['출결 담당이 이 선생님 한 분뿐입니다. 끄면 사전 특이사항을 확인할 사람이 없습니다.', '근무표 담당이 이 선생님 한 분뿐입니다. 끄면 근무표를 짤 사람이 없습니다.']);
   assert.deepStrictEqual(act('x1', true), { ok: true, patch: { active: 'TRUE' }, errors: [], warnings: [] }, '켜기');
   assert.deepStrictEqual(act('t1', true), { ok: true, patch: {}, errors: [], warnings: [] }, '이미 켜짐 = 바꿀 것 없음');
