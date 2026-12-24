@@ -356,14 +356,13 @@
       dateTouched = false;
       clear(body); removeBar();
       if (!ctx.canEdit) { body.appendChild(el('div', { class: 'notice info', text: '입퇴실은 담당 선생님과 관리자 선생님만 신청합니다. 이 화면에서는 볼 수만 있습니다.' })); return; }
+      if (savedMove) body.appendChild(savedCard(savedMove.text, 'getMoveConfirmPdf', savedMove.id, function () { return alive; }, function () { savedMove = null; draw(); }));
       // 결정 109: 새 기간 명단이 아직 비어 있어도(방학 명단에 없는 지난 기간 퇴실 대상) 2OUT 퇴실 확정은 열린다 — dismiss가 있으면 이 검사를 지나가고, 열지 못한 까닭(dismissMsg)은 빈 명단 안내 앞에도 보인다
       if (!ctx.students.length && !dismiss) {
         if (dismissMsg) body.appendChild(el('div', { class: 'notice warn', text: dismissMsg }));
         body.appendChild(UI.emptyState('신청할 수 있는 학생이 없습니다. 이번 운영 기간 명단과 담당교사를 확인해 주세요.'));
         return;
       }
-
-      if (savedMove) body.appendChild(savedCard(savedMove.text, 'getMoveConfirmPdf', savedMove.id, function () { return alive; }, function () { savedMove = null; draw(); }));
       if (dismissMsg) body.appendChild(el('div', { class: 'notice warn', text: dismissMsg }));
       var status = el('div', { class: 'muted' });
       var picker = UI.studentPicker({ students: ctx.students, label: '학생', onpick: function (s) {
