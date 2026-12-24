@@ -221,7 +221,8 @@ function inquiryProgressCheck_(input)          // {progress, resultLink, memo} �
 function inquiryCleanupTargets_(records, changes, today, opts)    // opts = {years} → [{id, studentId, fileId, leaveDate, since}]
 
 // src/rules/SettingRules.gs (R32, 8단계 C54 관리자 설정 화면) — DateRules(hmNorm_·ruleNowText_)·AttendanceRules(attTypeBase_)를 부른다
-function settingSpec_(key)                     // → {key, group, label, kind, def, pair?, editable?, help} 또는 null
+function settingSpec_(key)                     // → {key, group, label, kind, def, from?, pair?, editable?, help} 또는 null
+function settingChoices_(key, ctx)             // subset·pairs 키의 고를 수 있는 값 → [{value, label}], 그 밖 []
 function settingList_(current)                 // current = {키: 지금 값} → [{group, items:[{key, label, help, kind, editable, def, value, isDefault}]}] 묶음 순서
 function settingCheck_(key, value, ctx)        // ctx = {settings:{키: 지금 값}, used:{이름: 건수}, dayTypes} → {ok, value(다듬은 값), errors, warnings}
 
@@ -572,24 +573,28 @@ function userClass_(v)                         // 담임 반 '1 - 03' → '1-3',
 
 ## 동작 메모(R32, 2026-12-24) — 관리자 설정·교사 계정(8단계)
 
-근거: `docs/plan/stage8.md` R32, `docs/contracts/vocabulary.md` '설정 키' 표, `docs/design/writing.md`.
+근거: `docs/plan/stage8.md` R32, `docs/design/stage8/screens.md`(D28), `docs/contracts/vocabulary.md` '설정 키' 표, `docs/design/writing.md`.
 
-**SettingRules**
-- 키 = `vocabulary.md` 설정 키 표 전부 25개: `Schema.gs DEFAULT_SETTINGS` 22개 + 행이 없어도 코드가 읽는 3개(`study.holiday.start`·`study.holiday.end` — `CAL_HOLIDAY_DEFAULT`, `out.instant_rule_ids`). 키를 만들거나 없애지 않는다. 시험이 표·`DEFAULT_SETTINGS`·`CAL_HOLIDAY_DEFAULT`와 키·기본값을 맞춘다.
-- 묶음: 자습 시간 · 급식 · 특이사항 · 출석부·인쇄 · 시간표 · 상담·일정·시설 · OUT.
-- 이 화면에서 고치지 않는 키(`editable: false`): `attendance.legend`(지금 쓰지 않음 — 범례는 고정 글), `out.instant_rule_ids`(OUT 항목 화면 `setOutInstantRule`이 지정 이력과 함께 바꾼다). 검사하면 오류.
+**SettingRules**(D28 시안 `docs/design/stage8/screens.md`에 맞춤)
+- 키 = `Schema.gs DEFAULT_SETTINGS` 22개(시험이 키·기본값을 맞춘다). 키를 만들거나 없애지 않는다. 이 화면 밖: `study.holiday.start`·`end`(설정 행이 없고 기본값 `CAL_HOLIDAY_DEFAULT`), `out.instant_rule_ids`(OUT 항목 화면 `setOutInstantRule`) — `settingSpec_`이 null.
+- 묶음(이 순서, 시안과 같음): 자습 시간 8 · 급식 1 · 특이사항 3 · 출석부·인쇄 5 · 시간표 제출 2 · 고르는 목록 3. 화면 이름도 시안과 같다.
+- 종류 6가지와 고를 수 있는 값(`from`, `settingChoices_`):
+  - 시각(`time`), 숫자(`number`), 목록(`list`), 한 줄 글(`text`)
+  - 정해진 것 중 고르기(`subset`): `exception.auto_out_types` ← 지금 `exception.types` / `attendance.end_type_day_types` ← 월~목·금·토·일·휴일(`CAL_BASE_DAY_TYPES`) + `ctx.dayTypes`(특별 요일 유형). 휴일은 결정 72로 코드가 받는 값이라 넣었다(시안에는 없음).
+  - 짝 목록(`pairs`): `exception.type_short` — 왼쪽 ← 지금 `exception.types`(읽기만), 오른쪽 짧은 이름 2글자까지.
+- 고치지 않는 키: `attendance.legend` — 출석부가 이 값을 읽지 않는다(범례는 `AttendanceSheet.gs SHEET_LEGEND` 고정 글). 검사하면 오류.
 - 종류별 검사·다듬기:
   - 시각 `9:00` → `09:00`. 같은 요일 짝은 시작 < 종료(짝의 지금 값, 없으면 기본값).
-  - 시간표 날짜 1~31, 마감만 `last`. 시작 > 마감은 오류(`ttSubmitWindow_`가 늘 닫힘이 된다), 29일 이상은 짧은 달 경고.
-  - 목록: 빈 항목은 빼고 경고, 같은 이름 두 번은 오류, 빈 목록은 오류(읽는 쪽이 조용히 기본값으로 돌아가므로 막는다).
-  - 글자: 40자·한 줄.
-  - 빈 값은 오류(처음 값을 알려 준다 — 화면은 '처음 값으로' 단추로 `def`를 넣는다).
-- 키별 규칙:
-  - `exception.types`: 병결·병지각·병조퇴·미인정지각·미인정조퇴·미인정결석(`attResultTable_`)과 '학사 내 프로그램'(`PRG_TYPE_BASE`)은 **뺄 수 없다**(오류 — 출결 결과 격자·프로그램 기능이 이 이름을 쓴다). 괄호 설명은 바꿔도 된다(`attTypeBase_`로 본다). 자동 1OUT 유형에 남은 이름이 빠지면 경고.
-  - `exception.auto_out_types`·`exception.type_short`: 이름은 `exception.types`(지금 값) 안에만(오류). 자동 1OUT에 새로 넣은 유형은 '지금부터 확정하는 기록만' 경고(결정 40 넓힘 이력). 약어 4자 이상은 경고.
-  - `attendance.end_type_day_types`: `mon_thu`·`fri`·`sat`·`sun`·`holiday` + `ctx.dayTypes`(특별 요일 유형)만.
-  - `counsel.types`: '2OUT 학부모 면담'은 빼고 저장하고 경고(읽는 쪽 `cnlTypes_`도 뺀다). ASSUMPTION: 막지 않고 빼는 쪽.
-- **쓰이고 있는 값을 뺄 때(경고만, 막지 않음):** 기능이 뺄 이름마다 건수를 세어 `ctx.used = {이름: 건수}`로 넘긴다. 0건이면 경고 없음.
+  - 숫자: 1~28, 마감만 `last`도(29~31일은 없는 달이 있다 — 시안). 시작 > 마감은 오류(`ttSubmitWindow_`가 늘 닫힘이 된다).
+  - 목록·고르기·짝: 빈 항목은 빼고 경고, 같은 이름 두 번·빈 목록은 오류(빈 값이면 읽는 쪽이 조용히 기본값으로 돌아가므로 막는다). 고르기는 고를 수 있는 값만.
+  - 한 줄 글 20자. 빈 값은 오류(처음 값을 알려 준다 — 화면은 [기본값으로 되돌리기]로 `def`를 넣는다).
+- **막기와 경고의 구분(시안 `a-set-list-blocked`·`a-set-list-warn`을 규칙으로 정함):**
+  - 막기(errors): 기능이 그 이름을 쓰는 값 — `exception.types`의 병결·병지각·병조퇴·미인정지각·미인정조퇴·미인정결석(`attResultTable_`)·학사 내 프로그램(`PRG_TYPE_BASE`, 괄호 설명은 바꿔도 됨), 그리고 **다른 설정이 쓰는 값**(`exception.auto_out_types`에 든 이름은 유형 목록에서 뺄 수 없음 — 먼저 거기서 뺀다).
+  - 경고만(warnings): **이미 기록된 값**을 뺄 때(`ctx.used` 건수, 0건이면 없음), 자동 1OUT에 새로 넣은 유형(지금부터 확정하는 것만, 결정 40), 짧은 이름이 없는 새 유형, 상담 유형의 '2OUT 학부모 면담'(빼고 저장 — ASSUMPTION, 읽는 쪽 `cnlTypes_`도 뺀다).
+  - `exception.type_short`에서 유형 목록에 없어진 짝은 남아도 해가 없다(읽는 쪽이 쓰지 않음). 화면은 왼쪽을 지금 유형 목록으로 그리므로 저장할 때 빠진다.
+- **짧은 이름이 비면 무엇이 찍히나(읽는 쪽 `attTypeShort_` 기준):** "앞 두 글자"가 아니라 **괄호 설명을 뗀 유형 이름 그대로**다(예: '대회 참가(교외)' → "대회 참가"). 괄호만 다른 이름의 짧은 이름이 있으면 그것을 쓴다.
+- **목록 순서는 화면에 그대로 쓰인다**: `exception.types`(특이사항 유형 칩·고르기 순서), `counsel.types`·`event.kinds`·`facility.names`(고르는 순서) 모두 저장한 순서대로 보인다. 그래서 순서 바꾸기([위로][아래로])가 필요하다. 규칙은 어떤 순서든 받는다.
+- **쓰이고 있는 값을 뺄 때:** 기능이 뺄 이름마다 건수를 세어 `ctx.used = {이름: 건수}`로 넘긴다.
 
 | 키 | 세는 곳(탭 · 열, 취소 행 제외) | 경고 |
 | --- | --- | --- |
@@ -605,5 +610,6 @@ function userClass_(v)                         // 담임 반 '1 - 03' → '1-3',
 - 추가: 이메일은 소문자·앞뒤 공백 없이 저장하고 모양을 검사한다. 대소문자를 무시하고 같은 이메일이 있으면 오류(꺼진 계정이면 '켜 주세요'). 이름은 1~20자, 역할은 하나 이상. 담임이면 반 '학년-반'(`1 - 03` → `1-3`, `sameClass_`가 읽는 모양), 담임이 아니면 반을 비우고 경고. 같은 반 담임이 이미 켜져 있으면 경고.
 - 고치기: 이메일은 바꾸지 않는다(로그인 계정이 바뀌므로 — 새로 만들고 옛 계정은 끈다). 역할을 빼면 끄기와 같은 판정(`userGuard_`).
 - 막음(오류): 자기 계정 끄기. 켜진 관리자가 하나뿐일 때 그 관리자의 `admin` 빼기·끄기(꺼진 관리자는 세지 않는다).
-- 알림(경고): 학사 교사를 끄거나 역할을 뺄 때 지금 운영 기간 담당 학생 수(`ctx.counts.assignedStudents` — `enrollments` 지금 기간 · `teacher_email`), 끌 때 오늘 이후 근무표에 남은 근무 수(`ctx.counts.dutyLeft`), 유일한 출결 담당·근무표 담당이 빠질 때, 자기 관리자 역할을 뺄 때(다른 관리자가 있을 때).
+- 알림(경고만 — D28 시안과 같음): 학사 교사를 끄거나 역할을 뺄 때 지금 운영 기간 담당 학생 수(`ctx.counts.assignedStudents` — `enrollments` 지금 기간 · `teacher_email`), 끌 때 오늘 이후 근무표에 이 교사 이름이 있는 날 수(`ctx.counts.dutyLeft`), 유일한 출결 담당·근무표 담당이 빠질 때, 자기 관리자 역할을 뺄 때(다른 관리자가 있을 때). 막지 않는 까닭: 담당 학생·근무는 다른 화면에서 옮길 수 있고, 퇴직·휴직처럼 끄는 일이 먼저 필요할 때가 있다. 꺼진 교사의 이름은 기록에 그대로 남는다.
+- 문구는 D28 시안 4절과 같게 맞췄다(규칙이 한 곳).
 - `userActive_`·`userEmail_`·`userClass_`는 Auth.gs `isTruthy_`·`normalizeEmail_`·`sameClass_`와 같게 읽는다(시험).

@@ -47,10 +47,11 @@ function userCheck_(input, existing, ctx) {
   var email = before ? userEmail_(before.email) : userEmail_(i.email);
   if (!before) {
     if (!email) errors.push('이메일을 적어 주세요.');
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('이메일 모양이 아닙니다' + ruleNowText_(i.email) + '. teacher@school.kr처럼 적어 주세요.');
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('이메일 주소를 확인해 주세요' + ruleNowText_(i.email) + '.');
     else {
       var dup = users.filter(function (u) { return u && userEmail_(u.email) === email; })[0];
-      if (dup) errors.push(userActive_(dup.active) ? '이미 있는 계정입니다. 목록에서 그 계정을 고쳐 주세요.' : '이미 있는 계정입니다(꺼져 있음). 목록에서 그 계정을 켜 주세요.');
+      var who = ruleStr_(dup && dup.name) || email;
+      if (dup) errors.push(userActive_(dup.active) ? '이미 있는 계정입니다(' + who + '). 그 계정을 열어 역할을 바꿔 주세요.' : '이미 있는 계정입니다(' + who + ', 꺼짐). 새로 추가하지 말고 꺼진 계정에서 다시 켜 주세요.');
     }
   } else if (i.email !== undefined && userEmail_(i.email) && userEmail_(i.email) !== email) {
     errors.push('이메일은 바꿀 수 없습니다. 새 이메일로 계정을 만들고 이 계정은 꺼 주세요.');
@@ -68,7 +69,7 @@ function userCheck_(input, existing, ctx) {
   var cls = '';
   if (roles.indexOf('homeroom') >= 0) {
     cls = userClass_(i.homeroomClass);
-    if (!cls) errors.push('담임 반을 1-3처럼 학년-반으로 적어 주세요' + ruleNowText_(i.homeroomClass) + '.');
+    if (!cls) errors.push(ruleStr_(i.homeroomClass) ? '담임 반을 1-3처럼 학년-반으로 적어 주세요' + ruleNowText_(i.homeroomClass) + '.' : '담임이면 반을 골라 주세요.');
     else {
       var same = users.filter(function (u) {
         return u && userActive_(u.active) && userEmail_(u.email) !== email && userRoles_(u.roles).indexOf('homeroom') >= 0 && userClass_(u.homeroom_class) === cls;
@@ -102,7 +103,7 @@ function userActiveCheck_(userId, active, existing, ctx) {
 
 /**
  * 끄기·역할 빼기 판정. before = users 행, next = {roles:[], active}, users = 모든 행,
- * ctx = {selfEmail, counts:{assignedStudents(지금 운영 기간에 이 교사가 담당인 학생 수), dutyLeft(오늘 이후 근무표에 남은 이 교사의 근무 수)}}
+ * ctx = {selfEmail, counts:{assignedStudents(지금 운영 기간에 이 교사가 담당인 학생 수), dutyLeft(오늘 이후 근무표에 이 교사 이름이 있는 날 수)}}
  * — counts는 기능이 센다(enrollments의 지금 기간·teacher_email, duty 근무표의 오늘 이후 칸).
  * errors(막음): 자기 자신 끄기, 마지막 켜진 관리자의 관리자 역할 빼기·끄기.
  * warnings(알림만): 담당 학생이 있는 학사 교사를 끄거나 학사 교사 역할을 뺌, 남은 근무가 있는데 끔, 유일한 출결 담당·근무표 담당이 빠짐,
@@ -117,15 +118,16 @@ function userGuard_(before, next, users, ctx) {
     return (users || []).filter(function (u) { return u && userEmail_(u.email) !== email && userActive_(u.active) && userRoles_(u.roles).indexOf(r) >= 0; }).length;
   };
   var wasActive = userActive_(before && before.active);
-  if (self && !next.active) errors.push('자기 계정은 끌 수 없습니다. 다른 관리자에게 부탁해 주세요.');
-  if (wasActive && lost('admin') && !others('admin')) errors.push('켜진 관리자가 이 계정 하나뿐입니다. 다른 관리자를 먼저 만들어 주세요.');
+  if (self && !next.active) errors.push('내 계정은 내가 끌 수 없습니다. 다른 관리자 선생님께 부탁해 주세요.');
+  if (wasActive && lost('admin') && !others('admin')) errors.push('관리자가 한 분뿐이라 ' + (next.active ? '뺄' : '끌') + ' 수 없습니다. 다른 선생님을 먼저 관리자로 정해 주세요.');
   if (errors.length) return { errors: errors, warnings: [] };
   if (!wasActive) return { errors: [], warnings: [] };
   if (self && lost('admin')) warnings.push('내 관리자 역할을 빼면 저장한 뒤 이 화면을 다시 열 수 없습니다.');
-  if (lost('hall_teacher') && Number(counts.assignedStudents) > 0) warnings.push('지금 운영 기간에 담당 학생이 ' + Number(counts.assignedStudents) + '명 있습니다. 담당 선생님을 먼저 바꿔 주세요.');
-  if (!next.active && Number(counts.dutyLeft) > 0) warnings.push('근무표에 남은 근무가 ' + Number(counts.dutyLeft) + '번 있습니다. 근무표를 먼저 바꿔 주세요.');
+  var only = { attendance: '사전 특이사항을 확인할 사람이 없습니다.', duty_manager: '근무표를 짤 사람이 없습니다.' };
   ['attendance', 'duty_manager'].forEach(function (r) {
-    if (lost(r) && !others(r)) warnings.push(USER_ROLE_KO[r] + '이 아무도 없게 됩니다. 다른 선생님에게 이 역할을 주세요.');
+    if (lost(r) && !others(r)) warnings.push(USER_ROLE_KO[r] + '이 이 선생님 한 분뿐입니다. ' + (next.active ? '빼면 ' : '끄면 ') + only[r]);
   });
+  if (lost('hall_teacher') && Number(counts.assignedStudents) > 0) warnings.push('담당 학생 ' + Number(counts.assignedStudents) + '명이 이 선생님 이름으로 남아 있습니다. 담당 선생님을 먼저 바꿔 주세요.');
+  if (!next.active && Number(counts.dutyLeft) > 0) warnings.push('앞으로 남은 근무 ' + Number(counts.dutyLeft) + '일이 이 선생님 이름으로 남아 있습니다. 근무표를 먼저 바꿔 주세요.');
   return { errors: [], warnings: warnings };
 }
