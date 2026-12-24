@@ -314,6 +314,28 @@ test('T13 #11: 원본 만들기·휴지통 보내기는 락 밖, 시트 쓰기�
   assert.strictEqual(x2.rows().length, 0, '행은 쓰지 않았다');
 });
 
+test('T13 #11 경합: 락 밖에서 원본을 만든 뒤 락 안에서 보니 다른 업로드가 같은 기록을 먼저 썼으면(새 기록 0건) 만든 원본은 휴지통으로', () => {
+  const x = makeEnv('2028-03-10T20:00:00');
+  const r = plain(x.env.as(STUDENT, (c) => {
+    const plan = c.iqfPlan_;
+    let n = 0;
+    c.iqfPlan_ = (...a) => {
+      if (++n === 2) {   // 락 안 두 번째 계산 직전: 같은 파일을 다른 업로드(두 번 누르기)가 먼저 저장했다
+        const other = plan(...a);
+        other.plan.toAppend.forEach((row) => { row.file_id = 'fake-other-upload'; });
+        c.bulkAppend_('inquiry_records', other.plan.toAppend, STUDENT, 'db');
+      }
+      return plan(...a);
+    };
+    try { return c.uploadInquiryFile(FILE, true); } finally { c.iqfPlan_ = plan; }
+  }));
+  assert.deepStrictEqual([r.ok, r.added], [true, 0], JSON.stringify(r));
+  const made = Object.values(x.env.drive.files).filter((f) => /^inquiry_/.test(f.name || ''));
+  assert.strictEqual(made.length, 1, '락 밖에서 원본을 하나 만들었고');
+  assert.strictEqual(made[0].trashed, true, '쓰지 않았으니 휴지통으로 — 어느 줄도 가리키지 않는 원본이 폴더에 남지 않는다');
+  assert.ok(x.rows().every((row) => row.file_id === 'fake-other-upload'), '시트 줄은 먼저 쓴 업로드의 것뿐');
+});
+
 test('T13 #11: 원본 정리의 Drive 휴지통 호출은 락 밖, 시트 행 변경만 락 안', () => {
   const x = makeEnv('2028-03-10T20:00:00');
   upload(x, FILE, true);
