@@ -29,10 +29,15 @@ function ttcMonthKo_(m) { return (+m.slice(5, 7)) + '월'; }
 
 /** 그 달 요일별 출석 블록(① ② …)과 기간이 바뀌는 달의 안내 — 규칙 ttMonthSlots_(출석부와 같은 resolveDayPlan_)가 정한다(R34). */
 function ttcSlots_(month) {
-  var cur = getCurrentTerm_();
-  return ttMonthSlots_(month, { terms: readAll_('terms'), blocks: readAll_('blocks'), defaults: calDefaults_(readAll_('settings', 'config')),
-    fallbackType: cur ? String(cur.type || '').trim() : '' });
+  // 달마다 31일 × resolveDayPlan_을 학생마다 되풀이하지 않게 한 번 실행 안에서 달별로 기억한다. 기간·블록·설정 시트를 다시 읽으면(참조가 바뀌면) 버린다
+  var terms = readAll_('terms'), blocks = readAll_('blocks'), cfg = readAll_('settings', 'config'), cur = getCurrentTerm_();
+  var hit = _ttcSlotsMemo[month];
+  if (hit && hit.terms === terms && hit.blocks === blocks && hit.cfg === cfg && hit.cur === (cur ? cur.id : '')) return hit.value;
+  var value = ttMonthSlots_(month, { terms: terms, blocks: blocks, defaults: calDefaults_(cfg), fallbackType: cur ? String(cur.type || '').trim() : '' });
+  _ttcSlotsMemo[month] = { terms: terms, blocks: blocks, cfg: cfg, cur: cur ? cur.id : '', value: value };
+  return value;
 }
+var _ttcSlotsMemo = {};
 
 /** 그 달 살아 있는 학·가 행(없음 행 제외) → 화면용 [{weekday, blocks, code}] */
 function ttcEntries_(rows, sid, month) {
