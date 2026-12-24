@@ -14,7 +14,7 @@
   .set-checks input[type=checkbox] { flex: 0 0 auto; width: 28px; height: 28px; min-height: 0; margin: 0; }
   .set-checks span { flex: 1 1 auto; }
   .set-line.set-wrap { flex-wrap: wrap; padding: 4px 0; }
-  .set-line.set-wrap .set-name { flex: 1 1 10em; }
+  .set-line.set-wrap .set-name { flex: 1 1 4em; }   /* 짧은 이름은 단추와 한 줄에, 긴 이름은 왼쪽에서 꺾인다(D28 검토) */
   .set-btns { display: flex; gap: 8px; margin-left: auto; align-items: center; }
   .set-pair-short { width: 7em; flex: 0 0 auto; min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--field-line); border-radius: var(--radius-sm); background: var(--card); color: var(--text); font: inherit; }
   .set-change { font-size: 1.15em; word-break: keep-all; }
@@ -174,23 +174,33 @@
       if (p.usedBasis && (p.warnings || []).length) c.appendChild(el('div', { class: 'muted', text: p.usedBasis }));
       resultBox.appendChild(c);
     }
-    function changeLine(it, p) {
-      if (it.kind === 'list' || it.kind === 'pairs' || it.kind === 'subset') {
-        var before = splitList(it.value), after = splitList(p.value);
-        var out = before.filter(function (x) { return after.indexOf(x) < 0; }), inn = after.filter(function (x) { return before.indexOf(x) < 0; });
-        var box = el('div');
-        if (it.kind === 'subset') { box.appendChild(el('div', { class: 'set-change' }, [el('s', { text: fullValue(it, it.value) }), document.createTextNode(' → '), el('b', { text: fullValue(it, p.value) })])); return box; }
-        if (out.length) box.appendChild(el('div', { text: '빼는 것: ' + out.join(', ') }));
-        if (inn.length) box.appendChild(el('div', { text: '더하는 것: ' + inn.join(', ') }));
-        return box;
+    /** 바뀌는 것을 문장 줄로(미리 보기 카드와 확인 시트가 같은 줄을 쓴다). 목록 = 빼는 것·더하는 것·순서, 짝 목록 = 유형마다 앞 → 뒤 */
+    function changeLines(it, p) {
+      if (it.kind === 'pairs') {
+        var toMap = function (v) { var m = {}; splitList(v).forEach(function (q) { var i = q.lastIndexOf(':'); if (i > 0) m[q.slice(0, i).trim()] = q.slice(i + 1).trim(); }); return m; };
+        var was = toMap(it.value), now = toMap(p.value), names = Object.keys(was).concat(Object.keys(now).filter(function (k) { return !(k in was); }));
+        return names.filter(function (k) { return (was[k] || '') !== (now[k] || ''); }).map(function (k) { return k + ': ' + (was[k] || '없음') + ' → ' + (now[k] || '없음'); });
       }
+      if (it.kind === 'list') {
+        var before = splitList(it.value), after = splitList(p.value), lines = [];
+        var out = before.filter(function (x) { return after.indexOf(x) < 0; }), inn = after.filter(function (x) { return before.indexOf(x) < 0; });
+        if (out.length) lines.push('빼는 것: ' + out.join(', '));
+        if (inn.length) lines.push('더하는 것: ' + inn.join(', '));
+        var kept = function (a, b) { return a.filter(function (x) { return b.indexOf(x) >= 0; }).join(','); };
+        if (kept(before, after) !== kept(after, before)) lines.push('순서가 바뀝니다: ' + after.join(' → '));
+        return lines;
+      }
+      return [fullValue(it, it.value) + ' → ' + fullValue(it, p.value)];
+    }
+    function changeLine(it, p) {
+      if (it.kind === 'list' || it.kind === 'pairs') return el('div', {}, changeLines(it, p).map(function (t) { return el('div', { style: 'word-break:keep-all', text: t }); }));
       return el('div', { class: 'set-change' }, [el('s', { text: fullValue(it, it.value) }), document.createTextNode(' → '), el('b', { text: fullValue(it, p.value) })]);
     }
 
     function onSave() {
       var it = itemNow, p = state.preview;
       if (!p || !p.ok || state.snapshot !== currentValue()) return;
-      var lines = [headValue(it, it.value) + ' → ' + headValue(it, p.value), '화면을 새로 불러올 때부터 반영됩니다.', '누가 언제 바꿨는지 기록에 남습니다.'].concat(p.warnings || []);
+      var lines = changeLines(it, p).concat(['화면을 새로 불러올 때부터 반영됩니다.', '누가 언제 바꿨는지 기록에 남습니다.']).concat(p.warnings || []);   // 목록도 '11가지 → 11가지'가 아니라 무엇이 빠지고 더해지는지(D28 검토)
       UI.confirmSheet({ title: '설정 바꾸기', lead: it.label, lines: lines, message: '바꿀까요?', confirmText: '바꾸기', onconfirm: function () {
         state.busy = true; drawBar();
         call('saveSetting', it.key, p.value, { current: it.value }).then(function (r) {
@@ -265,6 +275,8 @@
         var addField = UI.field('새 항목', addInput, { name: 'add' });
         function drawRows() {
           clear(listBox);
+          var lockedN = rows.filter(function (r) { return r.st !== 'added' && (it.locked || {})[r.name]; }).length;   // 까닭은 줄마다 되풀이하지 않고 맨 위에 한 번(D28 검토)
+          if (lockedN) listBox.appendChild(el('div', { class: 'muted set-why', style: 'margin:0 0 8px', text: '[빼기]가 꺼진 ' + lockedN + '줄은 기능이 이 이름을 써서 뺄 수 없습니다. 순서는 바꿀 수 있습니다.' }));
           rows.forEach(function (r, idx) {
             var off = r.st === 'removed', why = r.st !== 'added' ? (it.locked || {})[r.name] : '';
             var move = function (d) { var j = idx + d; if (j < 0 || j >= rows.length) return; var t = rows[idx]; rows[idx] = rows[j]; rows[j] = t; drawRows(); changed(); };
@@ -274,11 +286,10 @@
               el('span', { class: 'set-btns' }, [
               dis(el('button', { type: 'button', class: 'btn secondary set-move', text: '↑', 'aria-label': r.name + ' 위로', onclick: function () { move(-1); } }), idx === 0),
               dis(el('button', { type: 'button', class: 'btn secondary set-move', text: '↓', 'aria-label': r.name + ' 아래로', onclick: function () { move(1); } }), idx === rows.length - 1),
-              dis(el('button', { type: 'button', class: 'btn secondary', text: off ? '되살리기' : '빼기', 'aria-label': r.name + ' ' + (off ? '되살리기' : '빼기'), onclick: function () {
+              dis(el('button', { type: 'button', class: 'btn secondary', text: off ? '되살리기' : '빼기', 'aria-label': r.name + ' ' + (off ? '되살리기' : why ? '빼기(뺄 수 없음)' : '빼기'), onclick: function () {
                 if (r.st === 'added') rows.splice(rows.indexOf(r), 1); else r.st = off ? 'keep' : 'removed';
                 drawRows(); changed();
               } }), !!why && !off)])]));
-            if (why && !off) listBox.appendChild(el('div', { class: 'muted set-why', text: why + '.' }));
           });
         }
         function checkAdd() {
