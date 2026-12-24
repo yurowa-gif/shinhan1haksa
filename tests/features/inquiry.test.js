@@ -288,3 +288,15 @@ test('원본 정리 목록: 일괄 퇴실(졸업)은 leaveKind 졸업, 그 밖�
     assert.strictEqual(call(x, ADMIN, 'getInquiryCleanup').students[0].leaveKind, want, memo);
   }
 });
+
+test('원본 파일이 만들어지면서 공유를 물려받으면(폴더는 비공유) 휴지통으로 보내고 멈춘다 — 행 없음(T13 9번)', () => {
+  for (const inherit of [{ copySharing: 'ANYONE_WITH_LINK' }, { copyViewers: ['someone@example.com'] }]) {
+    const x = makeEnv();
+    Object.assign(x.env.drive, inherit);
+    assert.throws(() => upload(x, FILE, true), /공유되어/, JSON.stringify(inherit));
+    const made = Object.values(x.env.drive.files).filter((f) => /^inquiry_/.test(f.name));
+    assert.strictEqual(made.length, 1, '파일을 만들었고');
+    assert.strictEqual(made[0].trashed, true, '휴지통으로 보냈다 ' + JSON.stringify(inherit));
+    assert.strictEqual(x.rows().length, 0, '시트에는 아무것도 쓰지 않는다');
+  }
+});

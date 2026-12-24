@@ -217,6 +217,19 @@ test('saveDaySchedule: 이전 유효 행을 취소하고 새 행을 쓴다 → �
   assert.ok(s.db.day_schedules.every((r) => r.status === '취소'), '행은 지우지 않고 모두 취소로 남는다');
 });
 
+test('하루 일정 저장·되돌리기는 그날 행만 취소한다(다른 날 따로 정한 일정은 유효 그대로, T13 6번)', () => {
+  const s = makeServer('a@example.com', ['admin']);
+  s.c.saveDaySchedule({ date: '2027-03-10', operating: false, memo: '수능', token: dtok(s, '2027-03-10') });
+  s.c.saveDaySchedule({ date: '2027-03-11', operating: true, end: '22:00', token: dtok(s, '2027-03-11') });
+  const other = () => s.db.day_schedules.filter((r) => r.date === '2027-03-11').map((r) => r.status);
+  // 3/10을 다시 저장해도, 되돌려도 3/11 행은 건드리지 않는다
+  s.c.saveDaySchedule({ date: '2027-03-10', operating: true, end: '22:00', token: dtok(s, '2027-03-10') });
+  assert.deepStrictEqual(other(), ['유효'], '다시 저장');
+  assert.deepStrictEqual(plain(s.c.cancelDaySchedule('2027-03-10')), { ok: true, cancelled: 1 });
+  assert.deepStrictEqual(other(), ['유효'], '되돌리기');
+  assert.ok(!s.writes.some((w) => w.indexOf('~day_schedules:') === 0 && s.db.day_schedules.find((r) => w.split(':')[1] === r.id).date === '2027-03-11'), '3/11에 쓴 적 없음');
+});
+
 test('saveDaySchedule: 검사에 걸리면 아무것도 쓰지 않는다', () => {
   const s = makeServer('a@example.com', ['admin']);
   const r = plain(s.c.saveDaySchedule({ date: '2027-03-10', operating: true, start: '22:00', end: '18:00' }));
