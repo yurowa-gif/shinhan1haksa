@@ -191,3 +191,14 @@ test('새로 고른 과목은 켜진 줄이 있어도 학부모 응답에 없다
   env.call(ST, 'saveCoursePlan', [sel('2', '1', '선택군 A', '독서와 작문')]);
   assert.deepStrictEqual(plain(env.call(PA, 'getCoursePlanStudent', sid).semesters), []);
 });
+
+test('같은 입력 두 번 → 한 줄: 이수 계획 피드백(같은 교사·같은 글)', () => {
+  const env = seeded(), sid = me(env).id;
+  env.call(ST, 'saveCoursePlan', [sel('2', '1', '선택군 A', '화법과 언어')]);
+  const before = env.rows('feedback').length;
+  assert.strictEqual(env.call(T1, 'addPlanFeedback', sid, '가짜 중복 이수 피드백').ok, true);
+  assert.deepStrictEqual(plain(env.call(T1, 'addPlanFeedback', sid, '가짜 중복 이수 피드백')), { ok: true, duplicate: true });
+  assert.strictEqual(env.rows('feedback').length, before + 1);
+  assert.strictEqual(env.call(T1, 'addPlanFeedback', sid, '가짜 다른 이수 피드백').ok, true);
+  assert.strictEqual(env.rows('feedback').length, before + 2);
+});
