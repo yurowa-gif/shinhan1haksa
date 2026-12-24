@@ -440,3 +440,67 @@ function outDismissalGate_(violations, notes, changes, studentId, termId, ymd, o
   out.ok = !out.reason;
   return out;
 }
+
+/* ───── R35 결정 109: 기간 끝에 마무리 못 한 2OUT을 다음 기간 끝까지 이어서 ───── */
+
+/**
+ * 오늘(ymd)의 운영 기간과 그 바로 앞 기간. cur = getCurrentTerm_과 같은 규칙(ymd가 들어 있는 기간 중 늦게 시작한 것, 없으면 이미 시작한
+ * 기간 중 가장 늦게 시작한 것 — 기간 사이 빈 날에는 막 끝난 기간). prev = cur 안의 날(cur 시작 ≤ ymd ≤ cur 끝)일 때만, cur보다 먼저
+ * 시작한 기간 중 가장 늦게 시작한 것 하나(두 칸 전 기간은 넘어오지 않는다). 빈 날에는 prev 없음(cur가 곧 막 끝난 기간이다).
+ * ASSUMPTION: 겹치는 기간도 '먼저 시작한 것'을 앞 기간으로 본다(끝났는지는 보지 않는다 — getCurrentTerm_이 이미 cur만 본다).
+ * → {cur: 행|null, prev: 행|null}
+ */
+function outTermsNow_(terms, ymd) {
+  var d = ruleStr_(ymd), rows = (terms || []).filter(function (t) { return t && ymdIsValid_(ruleStr_(t.start_date)) && ymdIsValid_(ruleStr_(t.end_date)); });
+  var byStartDesc = function (a, b) { return ruleStr_(a.start_date) < ruleStr_(b.start_date) ? 1 : ruleStr_(a.start_date) > ruleStr_(b.start_date) ? -1 : 0; };
+  var started = rows.filter(function (t) { return ruleStr_(t.start_date) <= d; }).sort(byStartDesc);
+  var cur = started.filter(function (t) { return d <= ruleStr_(t.end_date); })[0] || started[0] || null;
+  if (!cur || d > ruleStr_(cur.end_date)) return { cur: cur, prev: null };
+  var prev = rows.filter(function (t) { return t !== cur && ruleStr_(t.start_date) < ruleStr_(cur.start_date); }).sort(byStartDesc)[0] || null;
+  return { cur: cur, prev: prev };
+}
+
+/**
+ * 어느 기간의 2OUT 관문을 볼지(결정 109). 바로 앞 기간(outTermsNow_의 prev)에 2OUT이 되었고 2OUT 퇴실(또는 다른 퇴실)이 잡히지 않은
+ * 학생은 지금 기간이 끝날 때까지 '지난 기간 퇴실 대상'(carried) — 면담·퇴실 확정은 지난 기간 OUT 기준(그 기간 관문)으로 한다.
+ * violationsByTerm = {termId: 그 기간 violations 행 전부}(cur·prev 것만 있으면 된다). notes·changes·opts = outDismissalGate_과 같음.
+ * → {termId(볼 관문의 기간, 기간 없음이면 ''), carried, curTermId, prevTermId(prev가 있으면, carried가 아니어도), gate(termId의 관문|null),
+ *    gates:{cur, prev}(각 기간 관문, 없으면 null), dismissUntil(퇴실 적용일 한도 'yyyy-MM-dd')}
+ * - OUT 수는 기간끼리 더하지 않는다(각 관문은 제 기간 OUT만 센다). 지난 기간이 1OUT이 되면(취소) carried 아님.
+ * - 두 기간 모두 퇴실 대상이면 **지난 기간 관문이 먼저**(먼저 된 2OUT). 면담은 linked_violation_id의 기간 관문만 푼다(outDismissalGate_이
+ *   그 기간 살아 있는 OUT에 연결된 면담만 센다) — 한 면담이 두 관문을 풀지 않는다. 퇴실이 잡히면 두 관문 모두 '이미 퇴실'이라 carried도 끝난다.
+ * - 이미 퇴실한 학생(2OUT 퇴실이든 다른 까닭이든, 임시 퇴실 제외)은 carried 아님. 임시 퇴실 중이면 carried이고 관문이 '임시 퇴실 중'(결정 77③).
+ * - dismissUntil = 지금 기간 끝 다음 날(carried든 아니든 같은 꼴). ASSUMPTION: 기간 사이 빈 날(cur가 이미 끝남)에는 내일까지 —
+ *   지금 코드의 '이번 기간 끝 다음 날'은 빈 날에 이미 지나 확정할 수 없다.
+ */
+function outCarryOver_(terms, violationsByTerm, notes, changes, studentId, ymd, opts) {
+  var d = ruleStr_(ymd), tn = outTermsNow_(terms, d), vbt = violationsByTerm || {};
+  var gateOf = function (t) { return t ? outDismissalGate_(vbt[ruleStr_(t.id)] || [], notes, changes, studentId, ruleStr_(t.id), d, opts) : null; };
+  var cg = gateOf(tn.cur), pg = gateOf(tn.prev);
+  var carried = !!pg && pg.count >= 2 && !pg.alreadyLeft;
+  var term = carried ? tn.prev : tn.cur;
+  var until = '';
+  if (tn.cur) { var a = ymdAddDays_(ruleStr_(tn.cur.end_date), 1), b = ymdAddDays_(d, 1); until = a > b ? a : b; }
+  return { termId: term ? ruleStr_(term.id) : '', carried: carried, curTermId: tn.cur ? ruleStr_(tn.cur.id) : '', prevTermId: tn.prev ? ruleStr_(tn.prev.id) : '',
+    gate: carried ? pg : cg, gates: { cur: cg, prev: pg }, dismissUntil: until };
+}
+
+/**
+ * 2OUT 면담을 적고 취소하는 '지금 담당교사'(결정 108·109 보충). 지금 기간 명단(enrollments)에 담당교사가 있으면 그 교사, 없으면(방학에
+ * 남지 않는 학생 등) prevTermId(지난 기간 퇴실 대상일 때만 넘긴다) 명단의 담당교사. 면담 저장·취소·화면이 모두 이 함수를 쓴다.
+ * → {email(소문자, 없으면 ''), termId(어느 기간 명단에서 찾았나, 없으면 '')}
+ */
+function outMeetingTeacher_(enrollments, studentId, curTermId, prevTermId) {
+  var sid = ruleStr_(studentId);
+  var find = function (tid) {
+    if (!ruleStr_(tid)) return '';
+    var e = (enrollments || []).filter(function (r) {
+      return r && ruleRowLive_(r) && ruleStr_(r.student_id) === sid && ruleStr_(r.term_id) === ruleStr_(tid) && ruleStr_(r.teacher_email);
+    })[0];
+    return e ? ruleStr_(e.teacher_email).toLowerCase() : '';
+  };
+  var c = find(curTermId);
+  if (c) return { email: c, termId: ruleStr_(curTermId) };
+  var p = find(prevTermId);
+  return p ? { email: p, termId: ruleStr_(prevTermId) } : { email: '', termId: '' };
+}
