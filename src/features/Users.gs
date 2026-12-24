@@ -70,12 +70,15 @@ function usrCheck_(input, existing) {
 }
 
 /** 화면에 내보내는 계정 한 줄 */
-function usrView_(row, selfEmail) {
+function usrView_(row, selfEmail, names, adminLeft) {
   var roles = usrRolesOf_(row);
+  var by = names ? String(names[normalizeEmail_(row.updated_by)] || '') : '';   // 마지막으로 바꾼 사람은 이름만(이메일은 싣지 않는다)
   return { id: row.id, email: normalizeEmail_(row.email), name: String(row.name || ''), roles: roles.filter(function (r) { return USR_EDIT_ROLES.indexOf(r) >= 0; }),
     rolesKo: roles.filter(function (r) { return USR_EDIT_ROLES.indexOf(r) >= 0; }).map(function (r) { return ROLE_LABELS[r] || r; }),
     homeroomClass: String(row.homeroom_class || '').trim(), active: isTruthy_(row.active), isSelf: normalizeEmail_(row.email) === normalizeEmail_(selfEmail),
-    alsoStudentParent: roles.some(function (r) { return USR_OTHER_ROLES.indexOf(r) >= 0; }), token: usrToken_(row) };
+    alsoStudentParent: roles.some(function (r) { return USR_OTHER_ROLES.indexOf(r) >= 0; }), token: usrToken_(row),
+    updatedAt: String(row.updated_at || ''), updatedBy: by,
+    lastAdmin: adminLeft !== undefined && isTruthy_(row.active) && roles.indexOf('admin') >= 0 && adminLeft < 1 };   // 켜진 관리자가 이 사람 한 명뿐(화면이 '관리자' 칸을 꺼 두고 까닭을 적는다)
 }
 
 /** 이 계정 행이 '화면이 본 그대로인가' 표(행 id + updated_at). 새 계정은 ''. 이메일이 토큰에 들어가지 않는다 */
@@ -93,7 +96,10 @@ function getUserList() {
   invalidate_('db', 'users');
   var rows = readAll_('users');
   var teacher = rows.filter(usrIsTeacherSide_);
-  var users = teacher.map(function (r) { return usrView_(r, me.email); }).sort(function (a, b) { return a.active !== b.active ? (a.active ? -1 : 1) : a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
+  var names = {};
+  rows.forEach(function (r) { names[normalizeEmail_(r.email)] = String(r.name || ''); });
+  var activeAdmins = usrActiveWithRole_(rows, 'admin', '');
+  var users = teacher.map(function (r) { return usrView_(r, me.email, names, activeAdmins - 1); }).sort(function (a, b) { return a.active !== b.active ? (a.active ? -1 : 1) : a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
   var countRole = function (role) { return rows.filter(function (r) { return usrRolesOf_(r).indexOf(role) >= 0 && isTruthy_(r.active); }).length; };
   return { ok: true, today: today_(), users: users, roleOptions: USR_EDIT_ROLES.map(function (r) { return { value: r, label: ROLE_LABELS[r] }; }),
     counts: { teachers: users.length, active: users.filter(function (u) { return u.active; }).length, students: countRole('student'), parents: countRole('parent') } };
@@ -108,17 +114,17 @@ function usrAssignedCount_(email) {
   return Object.keys(seen).length;
 }
 
-/** 오늘 이후 이 교사가 근무인 칸 수(취소 칸 제외) */
+/** 오늘 이후 이 교사가 근무인 날 수(같은 날 두 칸이어도 하루, 취소 칸 제외) */
 function usrDutyAhead_(email) {
-  var e = normalizeEmail_(email), today = today_(), n = 0;
+  var e = normalizeEmail_(email), today = today_(), days = {};
   try {
     readAll_('duty_slots').forEach(function (s) {
       if (String(s.date) < today || String(s.status || '').trim() === '취소') return;
       var who = normalizeEmail_(s.actual_email) || normalizeEmail_(s.original_email);
-      if (who === e) n++;
+      if (who === e) days[String(s.date)] = true;
     });
   } catch (err) { if (String(err.message).indexOf('탭이 없습니다') < 0) throw err; }
-  return n;
+  return Object.keys(days).length;
 }
 
 function usrActiveWithRole_(rows, role, exceptId) {
@@ -130,7 +136,7 @@ function usrActiveWithRole_(rows, role, exceptId) {
  * → {blocks:[문장], warnings:[문장], changes:[문장]}
  */
 function usrJudge_(rec, existing, me, rows) {
-  var blocks = [], warnings = [], changes = [];
+  var blocks = [], warnings = [], changes = [], facts = { students: 0, dutyDays: 0, onlyRoles: [], homeroomEmpty: '' };   // facts = 화면이 확인 시트에 숫자로 보일 맡은 일
   var after = { active: rec.active === 'TRUE', roles: usrRolesOf_(rec) };
   if (existing) {
     var before = { active: isTruthy_(existing.active), roles: usrRolesOf_(existing) };
@@ -150,22 +156,25 @@ function usrJudge_(rec, existing, me, rows) {
     var lost = before.active && (!after.active || (before.roles.indexOf('hall_teacher') >= 0 && after.roles.indexOf('hall_teacher') < 0));
     if (lost) {
       var n = usrAssignedCount_(existing.email);
+      facts.students = n;
       if (n) warnings.push('이번 기간 담당 학생이 ' + n + '명 있습니다. 담당을 바꾸는 일은 명단·등록 화면에서 합니다. 그때까지 이 학생들의 담당 기능은 이 계정으로 열리지 않습니다.');
     }
     if (before.active && !after.active) {
       var duty = usrDutyAhead_(existing.email);
-      if (duty) warnings.push('오늘 이후 근무 칸이 ' + duty + '개 남아 있습니다. 근무표에서 다른 선생님으로 바꿔 주세요.');
+      facts.dutyDays = duty;
+      if (duty) warnings.push('오늘 이후 근무가 ' + duty + '일 남아 있습니다. 근무표에서 다른 선생님으로 바꿔 주세요.');
     }
     ['attendance', 'duty_manager'].forEach(function (role) {
       var had = before.active && before.roles.indexOf(role) >= 0, has = after.active && after.roles.indexOf(role) >= 0;
+      if (had && !has && usrActiveWithRole_(rows, role, existing.id) < 1) facts.onlyRoles.push(role);
       if (had && !has && usrActiveWithRole_(rows, role, existing.id) < 1) warnings.push('켜진 ' + ROLE_LABELS[role] + ' 계정이 이 선생님 한 분뿐입니다. 빼면 ' + ROLE_LABELS[role] + ' 일을 할 사람이 없어집니다.');
     });
-    if (before.roles.indexOf('homeroom') >= 0 && after.roles.indexOf('homeroom') < 0 && String(existing.homeroom_class || '').trim()) warnings.push(String(existing.homeroom_class).trim() + ' 반에 담임이 없어집니다.');
+    if (before.roles.indexOf('homeroom') >= 0 && after.roles.indexOf('homeroom') < 0 && String(existing.homeroom_class || '').trim()) { facts.homeroomEmpty = String(existing.homeroom_class).trim(); warnings.push(String(existing.homeroom_class).trim() + ' 반에 담임이 없어집니다.'); }
     if (!changes.length) changes.push('바뀐 것이 없습니다.');
   } else {
     changes.push('새 계정을 만듭니다(' + (rec.roles.split(',').map(function (r) { return ROLE_LABELS[r] || r; }).join(', ')) + (rec.homeroom_class ? ' · ' + rec.homeroom_class : '') + ').');
   }
-  return { blocks: blocks, warnings: warnings, changes: changes };
+  return { blocks: blocks, warnings: warnings, changes: changes, facts: facts };
 }
 
 /** 입력 → 기존 행 찾기 + 검사 + 판정(preview와 save가 같이 쓴다) → {errors, rec, existing, judge} */
@@ -189,7 +198,7 @@ function previewUser(input) {
   invalidate_('db', 'users');
   var p = usrPlan_(input, me);
   if (p.errors.length) return { ok: false, errors: p.errors };
-  return { ok: true, isNew: !p.existing, changes: p.judge.changes, warnings: p.judge.warnings, blocks: p.judge.blocks, expect: usrToken_(p.existing) };
+  return { ok: true, isNew: !p.existing, changes: p.judge.changes, warnings: p.judge.warnings, blocks: p.judge.blocks, facts: p.judge.facts, expect: usrToken_(p.existing) };
 }
 
 /**
@@ -215,7 +224,9 @@ function saveUser(input, expect) {
       saved = appendRecord_('users', { email: p.rec.email, name: p.rec.name, roles: p.rec.roles, homeroom_class: p.rec.homeroom_class, active: p.rec.active, memo: '' }, me.email);
     }
     invalidate_('db', 'users');
-    var row = readAll_('users').filter(function (u) { return u.id === (saved && saved.id || (p.existing && p.existing.id)); })[0];
-    return { ok: true, user: row ? usrView_(row, me.email) : null, warnings: p.judge.warnings, changes: p.judge.changes };
+    var all = readAll_('users'), names = {};
+    all.forEach(function (r) { names[normalizeEmail_(r.email)] = String(r.name || ''); });
+    var row = all.filter(function (u) { return u.id === (saved && saved.id || (p.existing && p.existing.id)); })[0];
+    return { ok: true, user: row ? usrView_(row, me.email, names, usrActiveWithRole_(all, 'admin', '') - 1) : null, warnings: p.judge.warnings, changes: p.judge.changes };
   });
 }

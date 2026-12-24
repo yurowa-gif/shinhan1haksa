@@ -119,7 +119,7 @@ test('경고(저장은 된다): 끌 때 이번 기간 담당 학생·남은 근�
   assert.ok(mine > 0, '시험 교사가 담당 학생이 있다');
   env.asOwner((c) => c.appendRecord_('duty_slots', { date: '2027-03-15', slot: '21:30', end_time: '21:30', original_email: T1, actual_email: T1, swapped_at: '', swapped_by: '', status: '유효', memo: '' }, ADMIN));
   const p = prev(env, { email: T1, name: t.name, roles: ['hall_teacher'], active: false });
-  assert.ok(p.warnings.some((w) => /담당 학생이 \d+명/.test(w)) && p.warnings.some((w) => /근무 칸이 1개/.test(w)), JSON.stringify(p.warnings));
+  assert.ok(p.warnings.some((w) => /담당 학생이 \d+명/.test(w)) && p.warnings.some((w) => /근무가 1일 남아/.test(w)), JSON.stringify(p.warnings));
   const s = save(env, { email: T1, name: t.name, roles: ['hall_teacher'], active: false }, p.expect);
   assert.strictEqual(s.ok, true);
   assert.ok(s.warnings.length >= 2, '저장 응답에도 경고');
@@ -156,4 +156,21 @@ test('addUser(편집기)와 이 화면이 같은 판정을 쓴다 — 알 수 �
   const n0 = rows(env).length;
   env.asOwner((c) => c.addUser(' ' + T1.toUpperCase() + ' ', '가짜교사', 'hall_teacher'));
   assert.strictEqual(rows(env).length, n0, '같은 이메일은 같은 줄');
+});
+
+test('화면용 값: 마지막으로 바꾼 사람은 이름(이메일 아님)·때, 켜진 관리자가 한 명이면 lastAdmin, 끄기 미리 보기의 facts(담당 학생·남은 근무 일수·유일한 역할)', () => {
+  const env = makeEnv();
+  const t = row(env, T1);
+  env.asOwner((c) => c.updateRecord_('users', t.id, { name: t.name }, ADMIN));
+  const r = call(env, ADMIN, 'getUserList');
+  const u = r.users.find((x) => x.email === T1);
+  assert.ok(u.updatedAt && u.updatedBy === row(env, ADMIN).name, JSON.stringify([u.updatedAt, u.updatedBy]));
+  assert.ok(!JSON.stringify(r.users.map((x) => x.updatedBy)).includes('@'), '바꾼 사람은 이름만');
+  assert.ok(r.users.every((x) => x.lastAdmin === false), '관리자가 둘 이상이면 lastAdmin 없음');
+  rows(env).filter((x) => /admin/.test(x.roles) && x.email !== ADMIN).forEach((o) => env.asOwner((c) => c.updateRecord_('users', o.id, { active: 'FALSE' }, ADMIN)));
+  assert.strictEqual(call(env, ADMIN, 'getUserList').users.find((x) => x.email === ADMIN).lastAdmin, true);
+  env.asOwner((c) => c.appendRecord_('duty_slots', { date: '2027-03-15', slot: '21:30', end_time: '21:30', original_email: T1, actual_email: T1, swapped_at: '', swapped_by: '', status: '유효', memo: '' }, ADMIN));
+  env.asOwner((c) => c.appendRecord_('duty_slots', { date: '2027-03-15', slot: '23:00', end_time: '23:00', original_email: T1, actual_email: T1, swapped_at: '', swapped_by: '', status: '유효', memo: '' }, ADMIN));
+  const p = prev(env, { email: T1, name: t.name, roles: ['hall_teacher'], active: false });
+  assert.deepStrictEqual([p.facts.dutyDays, p.facts.students > 0, p.facts.onlyRoles], [1, true, []], '같은 날 두 칸은 하루');
 });
