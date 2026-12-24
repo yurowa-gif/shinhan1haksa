@@ -9,13 +9,14 @@
 var SET_APPLY_NOTE = '저장했습니다. 화면을 새로 불러올 때부터 바뀐 값이 쓰입니다.';
 var SET_DAY_TYPES = ['mon_thu', 'fri', 'sat', 'sun'];   // ASSUMPTION: AttendanceRules의 요일 유형(특별 유형은 달력 요일 기본 유형으로 판정한다)
 var SET_TEXT_MAX = 40;
+var SET_GROUP_ORDER = ['자습 시간', '급식', '특이사항', '출석부·인쇄', '시간표 제출', '고르는 목록'];
 
 /** 키 → {group, label, kind, uses}. kind: time·day·endday·list·pairs·text. 26개 키 전부(Schema.gs DEFAULT_SETTINGS와 같은 키) */
 function setMeta_() {
   var M = {};
   var add = function (key, group, label, kind, uses, extra) { M[key] = Object.assign({ key: key, group: group, label: label, kind: kind, uses: uses }, extra || {}); };
-  add('study.weekday.start', '자습 시간', '평일 시작', 'time', '출석부·일정 화면의 평일 자습 시작');
-  add('study.weekday.end', '자습 시간', '평일 종료', 'time', '출석부·일정 화면의 평일 자습 종료', { after: 'study.weekday.start' });
+  add('study.weekday.start', '자습 시간', '월~목 시작', 'time', '출석부·일정 화면의 평일 자습 시작');
+  add('study.weekday.end', '자습 시간', '월~목 종료', 'time', '출석부·일정 화면의 평일 자습 종료', { after: 'study.weekday.start' });
   add('study.fri.start', '자습 시간', '금요일 시작', 'time', '출석부·일정 화면의 금요일 자습 시작');
   add('study.fri.end', '자습 시간', '금요일 종료', 'time', '출석부·일정 화면의 금요일 자습 종료', { after: 'study.fri.start' });
   add('study.sat.start', '자습 시간', '토요일 시작', 'time', '출석부·일정 화면의 토요일 자습 시작');
@@ -23,19 +24,19 @@ function setMeta_() {
   add('study.sun.start', '자습 시간', '일요일 시작', 'time', '출석부·일정 화면의 일요일 자습 시작');
   add('study.sun.end', '자습 시간', '일요일 종료', 'time', '출석부·일정 화면의 일요일 자습 종료', { after: 'study.sun.start' });
   add('meal.morning_cutoff', '급식', '당일 적용 마감 시각', 'time', '급식 실시·일반 석식 변경 신청이 당일/다음 날로 갈리는 시각');
-  add('exception.types', '사전 특이사항', '특이사항 유형', 'list', '사전 특이사항 등록 화면의 유형 목록', { usedIn: 'exceptions' });
-  add('exception.auto_out_types', '사전 특이사항', '자동 1OUT 유형', 'list', '기록하면 바로 1OUT이 되는 유형(특이사항 유형 안에서 고른다)');
-  add('exception.type_short', '사전 특이사항', '출석부 약어', 'pairs', '출석부 칸에 쓰는 유형 약어(유형:약어)');
-  add('attendance.legend', '출석부', '범례', 'text', '출석부 범례 줄', { max: 120 });
-  add('attendance.end_type_day_types', '출석부', '23:00 종료 표시 요일 유형', 'daytypes', '23:00 종료 표시를 하는 요일 유형');
-  add('attendance.end_label', '출석부', '정상 종료 표기', 'text', '23:00 종료 학생의 마지막 블록 표시');
-  add('print.title', '출석부', '출석부 제목', 'text', '출력 출석부 머리말');
-  add('print.vacant_label', '출석부', '빈 좌석 표기', 'text', '출력 출석부의 빈 좌석 칸');
-  add('event.kinds', '월별 일정', '일정 종류', 'list', '월별 일정 등록 화면의 종류 목록', { usedIn: 'events' });
+  add('exception.types', '특이사항', '특이사항 유형', 'list', '사전 특이사항 등록 화면의 유형 목록', { usedIn: 'exceptions' });
+  add('exception.auto_out_types', '특이사항', '자동 1OUT 유형', 'list', '기록하면 바로 1OUT이 되는 유형(특이사항 유형 안에서 고른다)');
+  add('exception.type_short', '특이사항', '출석부 약어', 'pairs', '출석부 칸에 쓰는 유형 약어(유형:약어)');
+  add('attendance.legend', '출석부·인쇄', '범례', 'text', '출석부 범례 줄', { max: 120 });
+  add('attendance.end_type_day_types', '출석부·인쇄', '23:00 종료 표시 요일 유형', 'daytypes', '23:00 종료 표시를 하는 요일 유형');
+  add('attendance.end_label', '출석부·인쇄', '정상 종료 표기', 'text', '23:00 종료 학생의 마지막 블록 표시');
+  add('print.title', '출석부·인쇄', '출석부 제목', 'text', '출력 출석부 머리말');
+  add('print.vacant_label', '출석부·인쇄', '빈 좌석 표기', 'text', '출력 출석부의 빈 좌석 칸');
+  add('event.kinds', '고르는 목록', '일정 종류', 'list', '월별 일정 등록 화면의 종류 목록', { usedIn: 'events' });
   add('timetable.submit_start_day', '시간표 제출', '제출 시작일', 'day', '매월 시간표 제출 기간의 시작일');
   add('timetable.submit_end_day', '시간표 제출', '제출 마감', 'endday', "매월 시간표 제출 기간의 마감('last' = 말일)");
-  add('counsel.types', '상담', '상담 유형', 'list', '상담일지 상담 유형(2OUT 학부모 면담은 예약어라 넣을 수 없다)', { usedIn: 'counsel' });
-  add('facility.names', '시설', '시설 이름', 'list', '시설 사용 일지의 시설 목록', { usedIn: 'facility' });
+  add('counsel.types', '고르는 목록', '상담 유형', 'list', '상담일지 상담 유형(2OUT 학부모 면담은 예약어라 넣을 수 없다)', { usedIn: 'counsel' });
+  add('facility.names', '고르는 목록', '시설 이름', 'list', '시설 사용 일지의 시설 목록', { usedIn: 'facility' });
   return M;
 }
 
@@ -97,10 +98,10 @@ function setCheck_(key, value, ctx) {
     var pair = { 'study.weekday.start': 'study.weekday.end', 'study.fri.start': 'study.fri.end', 'study.sat.start': 'study.sat.end', 'study.sun.start': 'study.sun.end' }[key];
     if (pair) { var end = setHm_(setCurrent_(pair, ctx.rows).value); if (end && val >= end) err('시작 시각은 종료 시각(' + end + ')보다 빨라야 합니다.'); }
   } else if (meta.kind === 'day') {
-    if (!/^\d{1,2}$/.test(raw) || +raw < 1 || +raw > 31) { err('1~31 사이의 날짜(숫자)로 적어 주세요.'); return out; }
+    if (!/^\d{1,2}$/.test(raw) || +raw < 1 || +raw > 28) { err('1부터 28까지의 숫자로 적어 주세요. 29~31일은 없는 달이 있어 쓸 수 없습니다.'); return out; }
     val = String(+raw);
   } else if (meta.kind === 'endday') {
-    if (raw !== 'last' && (!/^\d{1,2}$/.test(raw) || +raw < 1 || +raw > 31)) { err("1~31 사이의 날짜 또는 'last'(말일)로 적어 주세요."); return out; }
+    if (raw !== 'last' && (!/^\d{1,2}$/.test(raw) || +raw < 1 || +raw > 28)) { err("말일 또는 1부터 28까지의 숫자로 적어 주세요."); return out; }
     val = raw === 'last' ? 'last' : String(+raw);
   } else if (meta.kind === 'text') {
     var max = meta.max || SET_TEXT_MAX;
@@ -141,7 +142,12 @@ function setCheck_(key, value, ctx) {
       }
       if (key === 'exception.types' && out.removed.length) {
         var auto = setSplit_(setCurrent_('exception.auto_out_types', ctx.rows).value).filter(function (x) { return out.removed.indexOf(x) >= 0; });
-        auto.forEach(function (x) { out.warnings.push("'" + x + "' 자동 1OUT 유형에도 들어 있습니다. 이 목록에서 빼면 자동 1OUT 판정에서도 빠집니다."); });
+        auto.forEach(function (x) { err("'" + x + "'은 뺄 수 없습니다. '자동 1OUT 유형'에 들어 있습니다. 먼저 거기에서 빼 주세요."); });
+      }
+      if (key === 'exception.types') {
+        var shortMap = {};
+        setSplit_(setCurrent_('exception.type_short', ctx.rows).value).forEach(function (x) { var i = x.lastIndexOf(':'); if (i > 0) shortMap[x.slice(0, i).trim()] = true; });
+        items.forEach(function (x) { if (!shortMap[x] && cur.split(',').map(function (y) { return y.trim(); }).indexOf(x) < 0) out.warnings.push("'" + x + "'은 출석부에 쓰는 짧은 이름이 아직 없습니다. 저장한 뒤 '출석부에 쓰는 짧은 이름'에서 정해 주세요. 정하기 전에는 앞 두 글자로 찍힙니다."); });
       }
     }
   }
@@ -180,20 +186,28 @@ function setRows_() {
 
 /* ───────────── 화면에서 부르는 서버 함수(관리자만) ───────────── */
 
-/** 묶음별 설정 목록: {ok, groups:[{name, items:[{key,label,description,uses,kind,value,defaultValue,isDefault,updatedAt,updatedBy}]}]} */
+/** 요일 유형 화면 이름 */
+var SET_DAY_LABELS = { mon_thu: '월~목', fri: '금', sat: '토', sun: '일' };
+
+/** 묶음별 설정 목록: {ok, groups:[{name, items:[{key,label,description,uses,kind,choices,value,defaultValue,isDefault,updatedAt,updatedBy,updatedByName}]}]}. kind: time·day·endday·list·pairs·text·subset */
 function getSettings() {
   requirePermission_('settings.view');
-  var rows = setRows_(), meta = setMeta_(), groups = [], byName = {};
-  DEFAULT_SETTINGS.forEach(function (s) {
-    var m = meta[s[0]];
-    if (!m) return;
-    var cur = setCurrent_(s[0], rows);
+  var rows = setRows_(), meta = setMeta_(), groups = [], byName = {}, names = {};
+  readAll_('users').forEach(function (u) { names[normalizeEmail_(u.email)] = String(u.name || ''); });
+  var types = setSplit_(setCurrent_('exception.types', rows).value);
+  Object.keys(meta).forEach(function (key) {
+    var m = meta[key], cur = setCurrent_(key, rows), def = setDefaultOf_(key);
     var g = byName[m.group];
     if (!g) { g = { name: m.group, items: [] }; byName[m.group] = g; groups.push(g); }
-    g.items.push({ key: s[0], label: m.label, description: s[2], uses: m.uses, kind: m.kind, value: cur.value, defaultValue: s[1], isDefault: cur.isDefault || cur.value === s[1],
-      updatedAt: cur.row ? String(cur.row.updated_at || '') : '', updatedBy: cur.row ? String(cur.row.updated_by || '') : '' });
+    var subset = m.kind === 'daytypes' || key === 'exception.auto_out_types';
+    var by = cur.row ? String(cur.row.updated_by || '') : '';
+    g.items.push({ key: key, label: m.label, description: setDescriptionOf_(key), uses: m.uses, kind: subset ? 'subset' : m.kind,
+      choices: key === 'exception.auto_out_types' ? types.map(function (t) { return { value: t, label: t }; }) : m.kind === 'daytypes' ? SET_DAY_TYPES.map(function (d) { return { value: d, label: SET_DAY_LABELS[d] }; }) : null,
+      value: cur.value, defaultValue: def, isDefault: cur.value === def,
+      updatedAt: cur.row && cur.row.updated_by && (cur.value !== def || cur.row.updated_at !== cur.row.created_at) ? String(cur.row.updated_at || '') : '', updatedBy: by, updatedByName: by ? (names[normalizeEmail_(by)] || '') : '' });
   });
-  return { ok: true, groups: groups };
+  groups.sort(function (a, b) { return SET_GROUP_ORDER.indexOf(a.name) - SET_GROUP_ORDER.indexOf(b.name); });
+  return { ok: true, groups: groups, applyNote: SET_APPLY_NOTE };
 }
 
 /** 미리 보기: 검사 + 경고. 쓰지 않는다. */

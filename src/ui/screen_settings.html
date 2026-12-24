@@ -1,0 +1,287 @@
+<style>
+  .set-val { font-weight: 700; word-break: keep-all; }
+  .set-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); border-bottom: 1px solid var(--line); }
+  .set-line:last-child { border-bottom: 0; }
+  .set-line .btn, .set-add .btn { flex: 0 0 auto; white-space: nowrap; min-width: 72px; }
+  .set-name { flex: 1 1 auto; min-width: 0; word-break: keep-all; }
+  .set-name.is-off { text-decoration: line-through; color: var(--muted); }
+  .set-tag { flex: 0 0 auto; white-space: nowrap; }
+  .set-add { display: flex; gap: 8px; align-items: flex-start; }
+  .set-add .field { flex: 1 1 auto; margin-bottom: 0; }
+  .set-checks label { display: flex; align-items: center; gap: 10px; min-height: var(--tap); }
+  .set-pair-short { width: 7em; flex: 0 0 auto; min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--field-line); border-radius: var(--radius-sm); background: var(--card); color: var(--text); font: inherit; }
+  .set-change { font-size: 1.15em; word-break: keep-all; }
+  .set-change s { color: var(--muted); }
+  .set-group-title { margin: 16px 0 6px; }
+  .set-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+</style>
+<script>
+  /**
+   * 설정(C54, 8단계 D28 시안 2~3절). 관리자만. 목록(묶음 6개, 줄 = 이름 + 지금 값) | 값 하나 열기 → 고치기 → [미리 보기] → [저장] → 확인 시트 → 저장한 뒤 초록 상자.
+   * 한 번에 한 값. 미리 보기 뒤 입력을 건드리면 미리 보기부터 다시. 검사·경고 문구는 서버(setCheck_, 이후 R32)가 정한 대로만 보여 준다.
+   * 종류 6가지 입력: 시각·숫자·목록(한 줄에 하나 + 빼기/되살리기 + 더하기)·정해진 것 중 고르기(체크)·짝 목록(왼쪽 읽기만)·한 줄 글.
+   */
+  function renderScreen(root) {
+    var U = UI.util;
+    var state = { data: null, sel: '', preview: null, snapshot: '', busy: false, saved: '', seq: 0 };
+    var head = el('div', { class: 'card ld-list' }), body = el('div', { class: 'ld-detail' });
+    var wrap = el('div', { class: 'ld' }, [head, body]);
+    var wideMq = window.matchMedia ? window.matchMedia('(min-width: 840px)') : { matches: false };
+    var bar = null, editor = null;
+    root.appendChild(wrap);
+    var mainEl = document.querySelector('main'); if (mainEl) mainEl.classList.add('wide');
+    body.appendChild(el('div', { class: 'ld-empty muted', text: '왼쪽에서 값을 고르면 여기에서 고칠 수 있습니다.' }));
+    function fail(err) { UI.toast((err && err.message) || String(err), { kind: 'warn', ms: 5000 }); }
+
+    load().then(function () { Nav.bind(function (k) { if (String(k).indexOf('k:') === 0) openItem(String(k).slice(2)); else toList(); }); });
+
+    function load() {
+      return call('getSettings').then(function (d) { state.data = d; drawList(); if (state.sel && itemOf(state.sel)) drawDetail(); })
+        .catch(function (err) { clear(head); clear(body); showError(head, err); });
+    }
+    function itemOf(key) {
+      var found = null;
+      state.data.groups.forEach(function (g) { g.items.forEach(function (i) { if (i.key === key) found = i; }); });
+      return found;
+    }
+    function splitList(v) { return String(v || '').split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; }); }
+
+    /** 줄에 보일 값(목록은 개수로 줄인다) */
+    function shortValue(it, value) {
+      if (it.kind === 'list' || it.kind === 'subset') return splitList(value).length + '가지';
+      if (it.kind === 'pairs') return splitList(value).length + '쌍';
+      return fullValue(it, value);
+    }
+    function fullValue(it, value) {
+      if (it.kind === 'endday') return value === 'last' ? '말일' : value + '일';
+      if (it.kind === 'day') return value + '일';
+      if (it.kind === 'subset' && it.choices) {
+        var names = {}; it.choices.forEach(function (c) { names[c.value] = c.label; });
+        return splitList(value).map(function (v) { return names[v] || v; }).join(', ');
+      }
+      return value;
+    }
+    /** 머리 카드·안내 문구에 쓰는 값: 목록·짝 목록은 개수로 줄인다(긴 이름이 줄줄이 늘어서지 않게) */
+    function headValue(it, value) { return it.kind === 'list' || it.kind === 'pairs' ? shortValue(it, value) : fullValue(it, value); }
+    function whenText(iso) { return iso ? U.formatDateKo(String(iso).slice(0, 10), true) + ' ' + String(iso).slice(11, 16) : ''; }
+
+    /* ───────── 목록 ───────── */
+    function drawList() {
+      clear(head);
+      head.appendChild(el('p', { class: 'muted', text: '여기서 바꾼 값은 앱 전체에 반영됩니다. 한 번에 한 값만 고치고, 저장하기 전에 무엇이 바뀌는지 먼저 보여 드립니다.' }));
+      state.data.groups.forEach(function (g) {
+        head.appendChild(el('h3', { class: 'set-group-title', text: g.name }));
+        var box = el('div');
+        g.items.forEach(function (it) {
+          var open = function () { if (!wideMq.matches) Nav.go('k:' + it.key); openItem(it.key); };
+          box.appendChild(el('div', { class: 'ld-row' }, [
+            el('button', { type: 'button', class: 'ld-pick', 'aria-current': state.sel === it.key ? 'true' : 'false', onclick: open }, [
+              el('span', { class: 'ld-name', text: it.label }), el('span', { class: 'muted', text: shortValue(it, it.value) })]),
+            it.isDefault ? null : UI.statusPill('mute', '기본값과 다름')
+          ]));
+        });
+        head.appendChild(box);
+      });
+    }
+    function toList() { state.sel = ''; clearBar(); clear(body); body.appendChild(el('div', { class: 'ld-empty muted', text: '왼쪽에서 값을 고르면 여기에서 고칠 수 있습니다.' })); wrap.classList.remove('has-detail'); drawList(); window.scrollTo(0, 0); }
+    function openItem(key) { state.sel = key; state.preview = null; state.snapshot = ''; state.saved = ''; wrap.classList.add('has-detail'); drawList(); drawDetail(); window.scrollTo(0, 0); }
+    function clearBar() { if (bar && bar.parentNode) bar.parentNode.removeChild(bar); bar = null; }
+
+    /* ───────── 값 하나 ───────── */
+    var resultBox, editCard, itemNow;
+    function drawDetail() {
+      var it = itemNow = itemOf(state.sel);
+      clearBar(); clear(body);
+      if (!it) { toList(); return; }
+      var card = el('div', { class: 'card' });
+      card.appendChild(el('h2', { text: it.label }));
+      card.appendChild(el('p', { class: 'muted', text: it.uses + '.' }));
+      var rows = [['지금 값', headValue(it, it.value) + (it.isDefault ? '' : '  (기본값과 다름)')], ['기본값', headValue(it, it.defaultValue) + (it.isDefault && (it.kind === 'list' || it.kind === 'pairs') ? '(기본 목록)' : '')],
+        ['마지막으로 바꾼 사람', it.updatedAt ? (it.updatedByName || '') + (it.updatedByName ? ' · ' : '') + whenText(it.updatedAt) : '아직 바꾼 적이 없습니다(기본값 그대로)']];
+      card.appendChild(kv(rows));
+      card.appendChild(el('button', { type: 'button', class: 'btn secondary row-btn ld-narrow', text: '목록으로', onclick: function () { Nav.back(toList); } }));
+      body.appendChild(card);
+      if (state.saved) body.appendChild(el('div', { class: 'notice ok', role: 'status', text: state.saved }));
+      editCard = el('div', { class: 'card' });
+      body.appendChild(editCard);
+      resultBox = el('div'); body.appendChild(resultBox);
+      drawEditor(it);
+      drawBar();
+    }
+
+    function drawEditor(it) {
+      clear(editCard);
+      editCard.appendChild(el('h2', { text: '고치기' }));
+      editor = makeEditor(it, onEdited);
+      editCard.appendChild(editor.node);
+      if (it.kind === 'subset' && it.key === 'exception.auto_out_types') editCard.appendChild(el('div', { class: 'muted', text: '바꿔도 이미 기록된 OUT은 그대로입니다. 지금부터 확정하는 것만 달라집니다.' }));
+      if (!it.isDefault) editCard.appendChild(el('div', { class: 'set-actions' }, [el('button', { type: 'button', class: 'btn secondary', text: '기본값(' + fullValue(it, it.defaultValue) + ')으로 되돌리기', onclick: function () { resetToDefault(it); } })]));
+    }
+    function resetToDefault(it) {
+      var holder = editor.node, fresh = makeEditor(Object.assign({}, it, { value: it.defaultValue }), onEdited);
+      holder.parentNode.replaceChild(fresh.node, holder); editor = fresh; onEdited();
+    }
+    function currentValue() { return editor ? editor.get() : ''; }
+    function onEdited() {
+      state.saved = '';
+      if (state.preview) { state.preview = null; state.snapshot = ''; clear(resultBox); }
+      editor.clearError();
+      drawBar();
+    }
+
+    function drawBar() {
+      clearBar();
+      var it = itemNow, p = state.preview, fresh = !!p && state.snapshot === currentValue();
+      var buttons;
+      if (fresh && p.ok && p.changed) buttons = [{ text: '저장', kind: 'primary', enter: true, disabled: state.busy, onclick: onSave }, { text: '다시 고치기', kind: 'secondary', onclick: function () { state.preview = null; state.snapshot = ''; clear(resultBox); drawBar(); } }];
+      else buttons = [{ text: '미리 보기', kind: 'primary', enter: true, disabled: state.busy || currentValue() === it.value, onclick: onPreview }];
+      bar = UI.actionBar(buttons, { mount: true });
+    }
+
+    function onPreview() {
+      var it = itemNow, v = currentValue(), my = ++state.seq;
+      state.busy = true; drawBar();
+      call('previewSetting', it.key, v).then(function (p) {
+        if (my !== state.seq) return;
+        state.busy = false; state.preview = p; state.snapshot = v;
+        showPreview(it, p); drawBar();
+      }).catch(function (err) { state.busy = false; drawBar(); fail(err); });
+    }
+
+    function showPreview(it, p) {
+      clear(resultBox);
+      if (!p.ok) {
+        editor.setError(p.errors.join(' '));
+        resultBox.appendChild(el('div', { class: 'notice warn', text: '저장하지 않았습니다. 지금 값은 ' + headValue(it, it.value) + ' 그대로입니다.' }));
+        if (it.key === 'exception.types' && p.errors.join(' ').indexOf('자동 1OUT') >= 0) resultBox.appendChild(el('button', { type: 'button', class: 'btn secondary', text: '자동 1OUT 유형 열기', onclick: function () { if (!wideMq.matches) Nav.go('k:exception.auto_out_types'); openItem('exception.auto_out_types'); } }));
+        return;
+      }
+      var c = el('div', { class: 'card' });
+      c.appendChild(el('h2', { text: '바뀌는 것 (아직 저장하지 않았습니다)' }));
+      c.appendChild(changeLine(it, p));
+      c.appendChild(el('p', { class: 'muted', text: '화면을 새로 불러올 때부터 반영됩니다. 이미 기록된 것과 받아 둔 출석부 PDF는 바뀌지 않습니다.' }));
+      (p.warnings || []).forEach(function (w) { c.appendChild(el('div', { class: 'notice warn', text: w })); });
+      resultBox.appendChild(c);
+    }
+    function changeLine(it, p) {
+      if (it.kind === 'list' || it.kind === 'pairs' || it.kind === 'subset') {
+        var before = splitList(it.value), after = splitList(p.value);
+        var out = before.filter(function (x) { return after.indexOf(x) < 0; }), inn = after.filter(function (x) { return before.indexOf(x) < 0; });
+        var box = el('div');
+        if (it.kind === 'subset') { box.appendChild(el('div', { class: 'set-change' }, [el('s', { text: fullValue(it, it.value) }), document.createTextNode(' → '), el('b', { text: fullValue(it, p.value) })])); return box; }
+        if (out.length) box.appendChild(el('div', { text: '빼는 것: ' + out.join(', ') }));
+        if (inn.length) box.appendChild(el('div', { text: '더하는 것: ' + inn.join(', ') }));
+        return box;
+      }
+      return el('div', { class: 'set-change' }, [el('s', { text: fullValue(it, it.value) }), document.createTextNode(' → '), el('b', { text: fullValue(it, p.value) })]);
+    }
+
+    function onSave() {
+      var it = itemNow, p = state.preview;
+      if (!p || !p.ok || state.snapshot !== currentValue()) return;
+      var lines = [headValue(it, it.value) + ' → ' + headValue(it, p.value), '화면을 새로 불러올 때부터 반영됩니다.', '누가 언제 바꿨는지 기록에 남습니다.'].concat(p.warnings || []);
+      UI.confirmSheet({ title: '설정 바꾸기', lead: it.label, lines: lines, message: '바꿀까요?', confirmText: '바꾸기', onconfirm: function () {
+        state.busy = true; drawBar();
+        call('saveSetting', it.key, p.value, { current: it.value }).then(function (r) {
+          state.busy = false;
+          if (r.ok) {
+            state.saved = r.nothingToDo ? '바뀐 것이 없습니다.' : '바꿨습니다. 새 값: ' + headValue(it, r.value) + '. 화면을 새로 불러올 때부터 반영됩니다. 이미 기록된 것은 바뀌지 않습니다.';
+            state.preview = null; state.snapshot = '';
+            return load();
+          }
+          if (r.stale) { UI.toast(r.errors.join(' '), { kind: 'warn', ms: 6000 }); state.preview = null; return load(); }
+          state.preview = null; drawBar(); showPreview(it, { ok: false, errors: r.errors || [] });
+        }).catch(function (err) { state.busy = false; drawBar(); fail(err); });
+      } });
+    }
+
+    /* ───────── 종류별 입력 ───────── */
+    function makeEditor(it, changed) {
+      var fieldBox = null;
+      var ed = { node: el('div'), get: function () { return ''; }, set: function () {}, setError: function (m) { if (fieldBox) fieldBox.setError(m); }, clearError: function () { if (fieldBox) fieldBox.setError(''); } };
+      if (it.kind === 'time') {
+        var t = el('input', { type: 'time', value: it.value, 'aria-label': it.label });
+        t.addEventListener('input', changed);
+        fieldBox = UI.field('새 값', t, { name: 'value', hint: '기기에 따라 오전·오후로 보입니다. 미리 보기에서 24시간(예: 23:30)으로 다시 보여 드립니다.' });
+        ed.node.appendChild(fieldBox); ed.get = function () { return t.value; };
+      } else if (it.kind === 'day' || it.kind === 'endday') {
+        var n = el('input', { type: 'number', inputmode: 'numeric', min: '1', max: '28', value: it.value === 'last' ? '' : it.value, 'aria-label': it.label });
+        var last = it.value === 'last';
+        n.addEventListener('input', changed);
+        fieldBox = UI.field(it.kind === 'day' ? '새 값(일)' : '날짜', n, { name: 'value', hint: '1부터 28까지. 29~31일은 없는 달이 있어 쓸 수 없습니다.' });
+        if (it.kind === 'endday') {
+          var seg = UI.segmented({ label: '마감', value: last ? 'last' : 'day', options: [{ value: 'last', label: '말일' }, { value: 'day', label: '날짜 정하기' }], onchange: function (v) { last = v === 'last'; fieldBox.style.display = last ? 'none' : ''; changed(); } });
+          ed.node.appendChild(seg); fieldBox.style.display = last ? 'none' : '';
+          ed.get = function () { return last ? 'last' : n.value; };
+        } else { ed.get = function () { return n.value; }; }
+        ed.node.appendChild(fieldBox);
+      } else if (it.kind === 'text') {
+        var x = el('input', { type: 'text', value: it.value, maxlength: '120', 'aria-label': it.label });
+        x.addEventListener('input', changed);
+        fieldBox = UI.field('새 값', x, { name: 'value', hint: '한 줄로 적어 주세요.' });
+        ed.node.appendChild(fieldBox); ed.get = function () { return x.value; };
+      } else if (it.kind === 'subset') {
+        var on = {}; splitList(it.value).forEach(function (v) { on[v] = true; });
+        var checks = el('div', { class: 'set-checks' }), boxes = [];
+        (it.choices || []).forEach(function (c) {
+          var cb = el('input', { type: 'checkbox', value: c.value }); cb.checked = !!on[c.value]; cb.addEventListener('change', changed);
+          boxes.push(cb); checks.appendChild(el('label', {}, [cb, el('span', { text: c.label })]));
+        });
+        fieldBox = el('div', { class: 'field' }, [checks, el('div', { class: 'fix' })]);
+        fieldBox.setError = function (m) { fieldBox.lastChild.textContent = m || ''; };
+        ed.node.appendChild(fieldBox);
+        ed.get = function () { return boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; }).join(','); };
+       
+      } else if (it.kind === 'pairs') {
+        var types = splitList((itemOf('exception.types') || {}).value), shorts = {};
+        splitList(it.value).forEach(function (q) { var i = q.lastIndexOf(':'); if (i > 0) shorts[q.slice(0, i).trim()] = q.slice(i + 1).trim(); });
+        var inputs = {};
+        ed.node.appendChild(el('div', { class: 'muted', text: '유형을 더하거나 빼려면 "사전 특이사항 유형"에서 합니다. 여기서는 출석부 칸에 찍히는 짧은 이름만 바꿉니다.' }));
+        types.forEach(function (tname) {
+          var inp = el('input', { type: 'text', class: 'set-pair-short', maxlength: '6', value: shorts[tname] || '', 'aria-label': tname + ' 짧은 이름' });
+          inp.addEventListener('input', changed); inputs[tname] = inp;
+          ed.node.appendChild(el('div', { class: 'set-line' }, [el('span', { class: 'set-name', text: tname }), inp]));
+        });
+        fieldBox = el('div', { class: 'field' }, [el('div', { class: 'fix' })]); fieldBox.setError = function (m) { fieldBox.lastChild.textContent = m || ''; };
+        ed.node.appendChild(fieldBox);
+        ed.get = function () { return types.filter(function (tn) { return inputs[tn].value.trim(); }).map(function (tn) { return tn + ':' + inputs[tn].value.trim(); }).join(','); };
+       
+      } else {   // list
+        var rows = splitList(it.value).map(function (nm) { return { name: nm, st: 'keep' }; });
+        var listBox = el('div'), addInput = el('input', { type: 'text', maxlength: '60', 'aria-label': '새 항목' });
+        var addBtn = el('button', { type: 'button', class: 'btn secondary', text: '더하기', disabled: true });
+        var addField = UI.field('새 항목', addInput, { name: 'add' });
+        function drawRows() {
+          clear(listBox);
+          rows.forEach(function (r) {
+            var off = r.st === 'removed';
+            listBox.appendChild(el('div', { class: 'set-line' }, [
+              el('span', { class: 'set-name' + (off ? ' is-off' : ''), text: r.name }),
+              off ? el('span', { class: 'set-tag' }, [UI.statusPill('mute', '빼는 중')]) : r.st === 'added' ? el('span', { class: 'set-tag' }, [UI.statusPill('mute', '새로 더함')]) : null,
+              el('button', { type: 'button', class: 'btn secondary', text: off ? '되살리기' : '빼기', 'aria-label': r.name + ' ' + (off ? '되살리기' : '빼기'), onclick: function () {
+                if (r.st === 'added') rows.splice(rows.indexOf(r), 1); else r.st = off ? 'keep' : 'removed';
+                drawRows(); changed();
+              } })]));
+          });
+        }
+        function checkAdd() {
+          var v = addInput.value.trim();
+          addBtn.disabled = !v;
+          if (v && v.indexOf(',') >= 0) { addField.setError('쉼표는 쓸 수 없습니다.'); addBtn.disabled = true; }
+          else if (v && rows.some(function (r) { return r.name === v; })) { addField.setError('이미 있는 값입니다.'); addBtn.disabled = true; }
+          else addField.setError('');
+        }
+        addInput.addEventListener('input', checkAdd);
+        addBtn.addEventListener('click', function () { var v = addInput.value.trim(); if (!v || addBtn.disabled) return; rows.push({ name: v, st: 'added' }); addInput.value = ''; checkAdd(); drawRows(); changed(); });
+        drawRows();
+        ed.node.appendChild(listBox);
+        ed.node.appendChild(el('div', { class: 'set-add' }, [addField, el('div', { style: 'padding-top:28px' }, [addBtn])]));
+        fieldBox = el('div', { class: 'field' }, [el('div', { class: 'fix' })]); fieldBox.setError = function (m) { fieldBox.lastChild.textContent = m || ''; };
+        ed.node.appendChild(fieldBox);
+        ed.get = function () { return rows.filter(function (r) { return r.st !== 'removed'; }).map(function (r) { return r.name; }).join(','); };
+       
+      }
+      return ed;
+    }
+  }
+</script>

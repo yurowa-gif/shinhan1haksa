@@ -102,7 +102,9 @@ var SCREENS = {
   career: { file: 'ui/screen_career', title: '진로 프로필', view: 'career.view' },
   inquirystudent: { file: 'ui/screen_inquirystudent', title: '학생 탐구 기록', view: 'inquiry.view' },
   timeline: { file: 'ui/screen_timeline', title: '학생 타임라인', view: 'timeline.list' },
-  plan: { file: 'ui/screen_plan', title: '이수 계획', view: 'plan.view' }
+  plan: { file: 'ui/screen_plan', title: '이수 계획', view: 'plan.view' },
+  // 8단계 C54 설정(관리자만): settings 탭의 값 고치기
+  settings: { file: 'ui/screen_settings', title: '설정', view: 'settings.view' }
 };
 
 /**
