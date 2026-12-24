@@ -286,7 +286,7 @@ function ttMonthSlots_(month, ctx) {
     var d = mo + '-' + ymdPad2_(i), w = ymdWeekdayKo_(d), tt = typeOn(d);
     var blocks = resolveDayPlan_(d, { termType: tt, blocks: c.blocks, defaults: c.defaults }).blocks
       .map(function (b) { return { seq: b.seq, start: b.start, end: b.end }; });
-    if (!rep[w]) { rep[w] = keyOf(blocks); slots[w] = blocks; }
+    if (!(w in rep)) { rep[w] = keyOf(blocks); slots[w] = blocks; } // 빈 목록('')도 그 요일의 기준
     if (tt !== firstType && !changeDate) changeDate = d;
     if (changeDate && keyOf(blocks) !== rep[w]) differs = true;
   }
