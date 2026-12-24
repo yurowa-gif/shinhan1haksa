@@ -1,0 +1,159 @@
+/** C55 교사 계정 화면 서버(Users.gs): R4 gas-fakes, 가짜 계정만. 관리자만, 추가·역할·담임 반·끄기·켜기, 자기 끄기·마지막 관리자 막기, 경고, stale, 학생·학부모 계정 보호. */
+const assert = require('assert');
+const { test, plain } = require('../helpers/harness');
+const { createGasEnv } = require('../helpers/gas-fakes');
+
+const ADMIN = 'test.admin@example.com', T1 = 'test.teacher@example.com', HOMEROOM = 'test.homeroom@example.com', ATT = 'test.attendance@example.com', DUTY = 'test.duty@example.com',
+  STUDENT = 'test.student@example.com', PARENT = 'test.parent@example.com', NEW = 'fake.new.teacher@example.com';
+
+function makeEnv() {
+  const env = createGasEnv({ now: '2027-03-10T20:00:00' });
+  env.seedFake({ stage1: true });
+  return env;
+}
+const call = (env, who, fn, ...a) => plain(env.call(who, fn, ...a));
+const rows = (env) => env.rows('users');
+const row = (env, email) => rows(env).find((u) => u.email.toLowerCase() === email);
+const input = (o) => Object.assign({ email: NEW, name: '가짜신규교사', roles: ['hall_teacher'], homeroomClass: '', active: true }, o || {});
+const prev = (env, o, who) => call(env, who || ADMIN, 'previewUser', input(o));
+const save = (env, o, expect, who) => call(env, who || ADMIN, 'saveUser', input(o), expect === undefined ? '' : expect);
+
+test('권한: 목록·미리 보기·저장은 관리자만 — 교사·담임·출결·근무표 담당·학생·학부모는 denied(쓰지 않는다)', () => {
+  const env = makeEnv();
+  env.expectAllowed(ADMIN, 'getUserList');
+  env.expectAllowed(ADMIN, 'previewUser', input());
+  for (const who of [T1, HOMEROOM, ATT, DUTY, STUDENT, PARENT]) {
+    env.expectDenied(who, 'users.view', 'getUserList');
+    env.expectDenied(who, 'users.edit', 'previewUser', input());
+    env.expectDenied(who, 'users.edit', 'saveUser', input(), '');
+  }
+  assert.ok(!row(env, NEW), '거부된 저장은 계정을 만들지 않는다');
+});
+
+test('목록: 교사 쪽 계정만(학생·학부모 계정은 건수만), 이름·역할·담임 반·켜짐, 나 표시, 이메일은 이 응답에만', () => {
+  const env = makeEnv();
+  const r = call(env, ADMIN, 'getUserList');
+  assert.strictEqual(r.ok, true);
+  const emails = r.users.map((u) => u.email);
+  assert.ok(emails.includes(T1) && emails.includes(HOMEROOM) && emails.includes(ATT) && emails.includes(ADMIN));
+  assert.ok(!emails.includes(STUDENT) && !emails.includes(PARENT), '학생·학부모 줄 없음');
+  assert.ok(r.counts.students >= 1 && r.counts.parents >= 1 && r.counts.teachers === r.users.length);
+  const hr = r.users.find((u) => u.email === HOMEROOM);
+  assert.ok(hr.rolesKo.includes('담임') && /^\d+-\d+$/.test(hr.homeroomClass) && hr.active === true && hr.isSelf === false);
+  assert.strictEqual(r.users.find((u) => u.email === ADMIN).isSelf, true);
+  assert.deepStrictEqual(r.roleOptions.map((o) => o.value), ['admin', 'duty_manager', 'attendance', 'hall_teacher', 'homeroom']);
+  assert.ok(!JSON.stringify(call(env, ADMIN, 'previewUser', input({ email: T1, roles: ['hall_teacher'] }))).includes(T1), '미리 보기 응답에는 이메일이 없다');
+});
+
+test('추가: 새 이메일은 교사 계정으로 켜진 채 만들어진다(역할은 ROLES 순서, 이메일 소문자), audit_log에 남고, 같은 이메일을 다시 새 계정으로 보내면 stale', () => {
+  const env = makeEnv();
+  const p = prev(env, { email: ' Fake.New.Teacher@Example.com ', roles: ['homeroom', 'hall_teacher'], homeroomClass: ' 2 - 03 ' });
+  assert.deepStrictEqual([p.ok, p.isNew, p.blocks, p.expect], [true, true, [], '']);
+  const a0 = env.rows('audit_log').length;
+  const s = save(env, { email: ' Fake.New.Teacher@Example.com ', roles: ['homeroom', 'hall_teacher'], homeroomClass: ' 2 - 03 ' }, p.expect);
+  assert.strictEqual(s.ok, true, JSON.stringify(s));
+  const u = row(env, NEW);
+  assert.deepStrictEqual([u.name, u.roles, u.homeroom_class, u.active], ['가짜신규교사', 'hall_teacher,homeroom', '2-3', 'TRUE']);
+  assert.ok(env.rows('audit_log').slice(a0).some((l) => l.action === 'create' && l.sheet === 'users'), 'audit_log create');
+  assert.strictEqual(s.user.email, NEW);
+  const again = save(env, {}, '');   // 화면이 아직 새 계정이라고 믿는 채로 또 저장
+  assert.deepStrictEqual([again.ok, again.stale], [false, true]);
+  assert.strictEqual(rows(env).filter((x) => x.email.toLowerCase() === NEW).length, 1, '두 줄이 생기지 않는다');
+});
+
+test('입력 검사: 이메일 모양·이름·알 수 없는 역할·학생/학부모 역할·역할 없음·담임 반(담임일 때만, 학년-반 모양)', () => {
+  const env = makeEnv();
+  const err = (o) => { const r = prev(env, o); assert.strictEqual(r.ok, false, JSON.stringify(o)); return r.errors.map((e) => e.field + ':' + e.message).join(' | '); };
+  assert.ok(/email/.test(err({ email: '' })) && /email/.test(err({ email: 'abc' })) && /email/.test(err({ email: 'a b@c.kr' })));
+  assert.ok(/name/.test(err({ name: '  ' })) && /name/.test(err({ name: '가'.repeat(31) })));
+  assert.ok(/roles.*알 수 없는/.test(err({ roles: ['hall_teacher', 'boss'] })));
+  assert.ok(/roles.*명단 올리기/.test(err({ roles: ['student'] })) && /roles.*명단 올리기/.test(err({ roles: ['hall_teacher', 'parent'] })));
+  assert.ok(/roles.*하나 이상/.test(err({ roles: [] })));
+  assert.ok(/homeroomClass.*담임 반/.test(err({ roles: ['homeroom'], homeroomClass: '' })) && /homeroomClass.*학년-반/.test(err({ roles: ['homeroom'], homeroomClass: '3반' })));
+  assert.ok(/homeroomClass.*담임 역할/.test(err({ roles: ['hall_teacher'], homeroomClass: '1-3' })));
+  assert.ok(!row(env, NEW));
+});
+
+test('수정: 역할·담임 반·이름·끄기·켜기(지우지 않는다), 끈 계정의 행은 남고 로그인이 막힌다', () => {
+  const env = makeEnv();
+  const before = row(env, T1);
+  const p = prev(env, { email: T1, name: before.name, roles: ['hall_teacher', 'attendance'] });
+  assert.ok(p.ok && !p.isNew && p.changes.some((c) => /역할 추가: 출결 담당/.test(c)), JSON.stringify(p));
+  const s = save(env, { email: T1, name: before.name, roles: ['hall_teacher', 'attendance'] }, p.expect);
+  assert.strictEqual(s.ok, true, JSON.stringify(s));
+  assert.strictEqual(row(env, T1).roles, 'attendance,hall_teacher');
+  const off = save(env, { email: T1, name: before.name, roles: ['hall_teacher', 'attendance'], active: false }, call(env, ADMIN, 'previewUser', input({ email: T1, name: before.name, roles: ['hall_teacher', 'attendance'], active: false })).expect);
+  assert.strictEqual(off.ok, true, JSON.stringify(off));
+  assert.strictEqual(row(env, T1).active, 'FALSE');
+  assert.ok(rows(env).filter((u) => u.email === T1).length === 1, '지우지 않는다');
+  assert.throws(() => env.call(T1, 'getHomeData', 'hall_teacher'), /.+/, '끈 계정은 접속이 막힌다');
+  const on = save(env, { email: T1, name: before.name, roles: ['hall_teacher'], active: true }, call(env, ADMIN, 'previewUser', input({ email: T1, name: before.name, roles: ['hall_teacher'] })).expect);
+  assert.deepStrictEqual([on.ok, row(env, T1).active, row(env, T1).roles], [true, 'TRUE', 'hall_teacher']);
+});
+
+test('막기: 자기 자신 끄기, 마지막 켜진 관리자의 관리자 역할 빼기 — 쓰지 않는다 · 다른 관리자가 있으면 내 관리자 역할 빼기는 된다', () => {
+  const env = makeEnv();
+  const me = row(env, ADMIN);
+  const self = { email: ADMIN, name: me.name, roles: ['admin'] };
+  const pOff = prev(env, Object.assign({}, self, { active: false }));
+  assert.ok(pOff.blocks.some((b) => /내 계정/.test(b)));
+  const sOff = save(env, Object.assign({}, self, { active: false }), pOff.expect);
+  assert.strictEqual(sOff.ok, false);
+  assert.strictEqual(row(env, ADMIN).active, 'TRUE');
+  // 다른 켜진 관리자(소유자 계정)가 있는 동안: 내 관리자 역할 빼기는 허용
+  const owner = rows(env).filter((u) => /admin/.test(u.roles) && u.email !== ADMIN);
+  assert.ok(owner.length >= 1, '시험 환경에 관리자가 둘 이상');
+  // 다른 관리자를 모두 끄고 나면 마지막 관리자
+  owner.forEach((o) => env.asOwner((c) => c.updateRecord_('users', o.id, { active: 'FALSE' }, 'owner@example.com')));
+  const pDemote = prev(env, { email: ADMIN, name: me.name, roles: ['hall_teacher'] });
+  assert.ok(pDemote.blocks.some((b) => /마지막 관리자/.test(b)), JSON.stringify(pDemote));
+  const sDemote = save(env, { email: ADMIN, name: me.name, roles: ['hall_teacher'] }, pDemote.expect);
+  assert.strictEqual(sDemote.ok, false);
+  assert.ok(/admin/.test(row(env, ADMIN).roles), '관리자 역할이 그대로');
+});
+
+test('경고(저장은 된다): 끌 때 이번 기간 담당 학생·남은 근무, 유일한 출결 담당, 담임 반 비우기', () => {
+  const env = makeEnv();
+  const t = row(env, T1);
+  const mine = env.rows('enrollments').filter((e) => e.teacher_email === T1).length;
+  assert.ok(mine > 0, '시험 교사가 담당 학생이 있다');
+  env.asOwner((c) => c.appendRecord_('duty_slots', { date: '2027-03-15', slot: '21:30', end_time: '21:30', original_email: T1, actual_email: T1, swapped_at: '', swapped_by: '', status: '유효', memo: '' }, ADMIN));
+  const p = prev(env, { email: T1, name: t.name, roles: ['hall_teacher'], active: false });
+  assert.ok(p.warnings.some((w) => /담당 학생이 \d+명/.test(w)) && p.warnings.some((w) => /근무 칸이 1개/.test(w)), JSON.stringify(p.warnings));
+  const s = save(env, { email: T1, name: t.name, roles: ['hall_teacher'], active: false }, p.expect);
+  assert.strictEqual(s.ok, true);
+  assert.ok(s.warnings.length >= 2, '저장 응답에도 경고');
+  assert.strictEqual(env.rows('enrollments').filter((e) => e.teacher_email === T1).length, mine, '담당(enrollments)은 이 화면이 고치지 않는다');
+  rows(env).filter((u) => /attendance/.test(u.roles) && u.email !== ATT).forEach((u) => env.asOwner((c) => c.updateRecord_('users', u.id, { active: 'FALSE' }, ADMIN)));   // 켜진 출결 담당이 이 계정뿐인 상태로
+  const a = row(env, ATT), pa = prev(env, { email: ATT, name: a.name, roles: ['hall_teacher'] });
+  assert.ok(pa.warnings.some((w) => /켜진 출결 담당 계정이 이 선생님 한 분뿐/.test(w)), JSON.stringify(pa.warnings));
+  const h = row(env, HOMEROOM), ph = prev(env, { email: HOMEROOM, name: h.name, roles: ['hall_teacher'] });
+  assert.ok(ph.warnings.some((w) => /반에 담임이 없어집니다/.test(w)), JSON.stringify(ph.warnings));
+});
+
+test('stale: 화면이 본 뒤 다른 관리자가 바꾸면 저장 거부(쓰지 않음) · 학생·학부모 계정은 이 화면에서 고칠 수 없고, 학생 역할을 같이 가진 교사의 학생 역할은 보존된다', () => {
+  const env = makeEnv();
+  const t = row(env, T1), o = { email: T1, name: t.name, roles: ['hall_teacher', 'attendance'] };
+  const p = prev(env, o);
+  env.asOwner((c) => c.updateRecord_('users', t.id, { memo: '다른 관리자가 고침', name: t.name + '2' }, ADMIN));
+  const s = save(env, o, p.expect);
+  assert.deepStrictEqual([s.ok, s.stale], [false, true]);
+  assert.ok(!/attendance/.test(row(env, T1).roles));
+  const st = prev(env, { email: STUDENT, name: 'x', roles: ['hall_teacher'] });
+  assert.ok(st.ok === false && /명단 올리기/.test(JSON.stringify(st.errors)), JSON.stringify(st));
+  assert.strictEqual(save(env, { email: PARENT, name: 'x', roles: ['hall_teacher'] }, '').ok, false);
+  // 교사이면서 학생 역할도 가진 계정: 교사 쪽 역할만 바꾸고 학생 역할은 그대로
+  env.asOwner((c) => c.updateRecord_('users', t.id, { roles: 'hall_teacher,student' }, ADMIN));
+  const p2 = prev(env, { email: T1, name: row(env, T1).name, roles: ['hall_teacher', 'attendance'] });
+  assert.strictEqual(save(env, { email: T1, name: row(env, T1).name, roles: ['hall_teacher', 'attendance'] }, p2.expect).ok, true);
+  assert.strictEqual(row(env, T1).roles, 'attendance,hall_teacher,student');
+  assert.ok(call(env, ADMIN, 'getUserList').users.find((u) => u.email === T1).alsoStudentParent);
+});
+
+test('addUser(편집기)와 이 화면이 같은 판정을 쓴다 — 알 수 없는 역할 거부, 같은 이메일은 새 줄이 아니라 같은 줄', () => {
+  const env = makeEnv();
+  assert.throws(() => env.asOwner((c) => c.addUser('fake.x@example.com', '가짜', 'boss')), /알 수 없는 역할/);
+  const n0 = rows(env).length;
+  env.asOwner((c) => c.addUser(' ' + T1.toUpperCase() + ' ', '가짜교사', 'hall_teacher'));
+  assert.strictEqual(rows(env).length, n0, '같은 이메일은 같은 줄');
+});
