@@ -131,9 +131,13 @@ test('취소: 사유 없이 확인만, 행은 남고 status 취소·cancel_reaso
   assert.deepStrictEqual(f.logs.map((l) => l.status), ['취소']);
 });
 
-test('함께 쓴 학생 찾기: 이름·초성으로 최대 8명, 이름과 표식뿐(id·학번 없음), 본인·그날 입실 아님 제외, 빈 검색어는 0명', () => {
+test('함께 쓴 학생 찾기: 이름·초성 두 글자 이상으로 최대 8명, 이름과 표식뿐(id·학번·남은 수 없음), 본인·그날 입실 아님 제외, 빈 검색어·한 글자는 0명(결정 111)', () => {
   const x = seeded();
-  const r = call(x.env, STUDENT, 'searchFacilityStudents', 'ㅂ', TODAY);
+  const cho = x.env.ctx.facChosung_(x.B.name);
+  const r = call(x.env, STUDENT, 'searchFacilityStudents', cho.slice(0, 2), TODAY);
+  assert.deepStrictEqual(Object.keys(r).sort(), ['ok', 'results'], '몇 명 더 있는지 알려 주지 않는다');
+  [cho[0], x.B.name[0], ' ' + x.B.name[0] + ' '].forEach((q) => assert.deepStrictEqual(call(x.env, STUDENT, 'searchFacilityStudents', q, TODAY).results, [], '한 글자: ' + q));
+  assert.ok(call(x.env, STUDENT, 'searchFacilityStudents', x.B.name.slice(0, 2), TODAY).results.some((q) => q.name === x.B.name), '이름 두 글자면 찾는다');
   assert.ok(r.ok && r.results.length <= 8 && r.results.length > 0, JSON.stringify(r));
   r.results.forEach((q) => assert.deepStrictEqual(Object.keys(q).sort(), ['handle', 'name']));
   const text = JSON.stringify(r);

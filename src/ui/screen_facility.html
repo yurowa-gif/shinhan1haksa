@@ -71,7 +71,7 @@
       var chosen = el('div', { class: 'fc-chosen' });
       var search = el('input', { type: 'search', placeholder: '이름·초성(ㄱㄱㅇ)', autocomplete: 'off' });
       var list = el('ul', { class: 'picker-list' });
-      var compF = UI.field('함께 쓴 학생(선택)', search, { name: 'companions', hint: '이름이나 초성으로 찾습니다. 이름만 보입니다.' });
+      var compF = UI.field('함께 쓴 학생(선택)', search, { name: 'companions', hint: '이름이나 초성을 두 글자 이상 적으면 찾습니다. 이름만 보입니다.' });
       var seq = 0, timer = null;
       function drawChosen() {
         clear(chosen);
@@ -82,7 +82,9 @@
       function runSearch() {
         var q = search.value, mine = ++seq;
         clear(list);
-        if (!q.replace(/\s+/g, '')) return;
+        var len = q.replace(/\s+/g, '').length;
+        if (!len) return;
+        if (len < 2) { list.appendChild(el('li', { class: 'muted', text: '한 글자 더 적어 주세요.' })); return; }
         call('searchFacilityStudents', q, dateF.getValue()).then(function (r) {
           if (mine !== seq) return;
           clear(list);
@@ -91,7 +93,7 @@
           hits.forEach(function (s) {
             list.appendChild(el('li', {}, [el('button', { type: 'button', class: 'picker-item', onclick: function () { state.companions.push(s); search.value = ''; compF.setError(''); clear(list); drawChosen(); } }, [el('span', { text: s.name })])]));
           });
-          if (r.more) list.appendChild(el('li', { class: 'muted', text: '외 ' + r.more + '명. 더 적어서 좁혀 주세요.' }));
+          if (r.results.length >= 8) list.appendChild(el('li', { class: 'muted', text: '8명까지만 보입니다. 찾는 학생이 없으면 이름을 더 적어 주세요.' }));
         }).catch(fail);
       }
       search.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(runSearch, 250); });
