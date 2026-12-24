@@ -153,10 +153,6 @@ function calMonthPlans_(month, ctx) {
 
 /* ───────────── 읽기 도우미 ───────────── */
 
-function calActiveRows_(sheet) {
-  return readAll_(sheet).filter(function (r) { return String(r.status || '').trim() !== '취소'; });
-}
-
 function calLoadCtx_() {
   return {
     terms: readAll_('terms'),

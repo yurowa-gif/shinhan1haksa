@@ -729,7 +729,8 @@ function getExceptionHistory(termId, groupId) {
   readAll_('users').forEach(function (u) { names[normalizeEmail_(u.email)] = u.name; });
   var ids = Object.create(null);
   mine.forEach(function (r) { ids[r.id] = true; });
-  var entries = excHistoryEntries_(readAll_('audit_log'), termSheetName_('exceptions', term.id), ids, mine, names);
+  var sheet = termSheetName_('exceptions', term.id);
+  var entries = excHistoryEntries_(readRowsWhere_('audit_log', 'db', 'sheet', function (v) { return v === sheet; }), sheet, ids, mine, names);   // 이 기간 탭의 감사 줄만(전체를 읽지 않게)
   return { ok: true, entries: entries.map(function (e) { return { atKo: e.atKo, who: e.who, what: e.what, why: e.why }; }) };
 }
 

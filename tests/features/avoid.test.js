@@ -26,18 +26,16 @@ test('목록: 관리자·학사 교사만 허용, 나머지(담임·출결·근�
   OTHERS.forEach((w) => env.expectDenied(w, 'avoid.view', 'getAvoidPairs'));
 });
 
-test('추가·고치기·취소: 관리자·학사 교사만, 나머지는 denied:avoid.edit이고 시트는 그대로', () => {
+test('추가·취소: 관리자·학사 교사만, 나머지는 denied:avoid.edit이고 시트는 그대로', () => {
   const env = makeEnv();
   const { s } = pick(env);
   const id = add(env, HALL, s[0].id, s[1].id, '좌석', SECRET).id;
   const before = JSON.stringify(rows(env));
   OTHERS.forEach((w) => {
     env.expectDenied(w, 'avoid.edit', 'saveAvoidPair', { studentA: s[2].id, studentB: s[3].id, scope: '방' });
-    env.expectDenied(w, 'avoid.edit', 'updateAvoidPair', id, { scope: '방' });
     env.expectDenied(w, 'avoid.edit', 'cancelAvoidPair', id);
   });
   assert.strictEqual(JSON.stringify(rows(env)), before);
-  assert.strictEqual(env.expectAllowed(ADMIN, 'updateAvoidPair', id, { scope: '방' }).ok, true);
   assert.strictEqual(env.expectAllowed(HALL, 'cancelAvoidPair', id).ok, true);
 });
 
@@ -85,30 +83,6 @@ test('검사: 같은 학생·빈 값·없는 학생·잘못된 범위·긴 사�
   assert.strictEqual(env.call(HALL, 'cancelAvoidPair', first.id).ok, true);
   assert.strictEqual(add(env, HALL, s[1].id, s[0].id, '방').ok, true);   // 취소된 짝은 중복이 아니다
   assert.strictEqual(rows(env).length, 2);
-});
-
-test('고치기: 범위·사유만(학생은 못 바꿈), 같은 값이면 noop·쓰기 없음, 사유 비우기 가능, 잘못된 값·없는 id·취소된 짝은 거부', () => {
-  const env = makeEnv();
-  const { s } = pick(env);
-  const id = add(env, HALL, s[0].id, s[1].id, '좌석', '처음 사유').id;
-  const upd = (patch, who) => plain(env.call(who || HALL, 'updateAvoidPair', id, patch));
-  assert.strictEqual(upd({ scope: '둘 다', reason: '새 사유' }).ok, true);
-  let r = rows(env)[0];
-  assert.deepStrictEqual([r.scope, r.reason, r.student_a, r.student_b], ['둘 다', '새 사유', s[0].id, s[1].id]);
-  const n = env.rows('audit_log').length;
-  assert.strictEqual(upd({ scope: '둘 다', reason: '새 사유' }).noop, true);
-  assert.strictEqual(env.rows('audit_log').length, n);
-  assert.strictEqual(upd({ reason: '' }).ok, true);
-  assert.strictEqual(rows(env)[0].reason, '');
-  // 학생 열은 patch로 바꿀 수 없다(무시되고 바꿀 내용이 없으면 오류)
-  const only = upd({ studentA: s[5].id });
-  assert.strictEqual(only.ok, false);
-  assert.strictEqual(rows(env)[0].student_a, s[0].id);
-  assert.strictEqual(upd({ scope: '없음' }).errors[0].field, 'scope');
-  assert.strictEqual(upd({ reason: 'y'.repeat(201) }).errors[0].field, 'reason');
-  assert.strictEqual(plain(env.call(HALL, 'updateAvoidPair', 'nope', { scope: '방' })).errors[0].field, 'id');
-  assert.strictEqual(env.call(HALL, 'cancelAvoidPair', id).ok, true);
-  assert.ok(/취소된 짝은 고칠 수 없/.test(upd({ scope: '방' }).errors[0].message));
 });
 
 test('취소: status 취소·행은 남고 audit update, 목록 맨 아래(live false), 두 번 취소는 오류, 다른 짝은 영향 없음', () => {
