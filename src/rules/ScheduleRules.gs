@@ -146,6 +146,8 @@ function schedBlockLabel_(start, end) {
  * - dayType: 날짜별 일정의 day_type이 있으면 그 값, 없으면 baseDayType_.
  * - start·end: 날짜별 일정 값 → defaults[dayType] → 블록의 처음 시작·가장 늦은 끝.
  *   기본 유형(mon_thu·fri·sat·sun)인데 defaults가 없어 블록 시각을 쓰면 경고.
+ *   결정 112(R36): 방학이고 그 요일 유형의 쓸 수 있는 방학 블록이 있으면 defaults를 건너뛴다 — 날짜별 일정 값 → 방학 블록의 처음 시작·
+ *   가장 늦은 끝(경고 없음). 방학 블록이 없어 학기 블록을 빌려 쓰는 날은 지금처럼 defaults(학기 값). 휴일(holiday) 등 다른 유형도 같다.
  * - 블록: '취소' 제외, term_type·day_type이 맞는 행을 시작 시각 순으로. 같은 순서(seq)가 여럿이면 updated_at 최신 1행.
  *   seq는 1부터 다시 매긴다. 블록 시각은 바꾸지 않는다(key = 원래 'HH:mm-HH:mm').
  * - 종료 시각 이후에 시작하는 블록(시작 >= 종료)은 뺀다(stage1 4절 d). 시작 시각 변경은 블록에 영향이 없다.
@@ -174,6 +176,8 @@ function resolveDayPlan_(ymd, src) {
 
   var w0 = warnings.length;
   var rows = schedBlocksFor_(src.blocks, termType, dayType, warnings);
+  // 결정 112(R36): 방학 블록이 따로 있으면 하루 시작·종료도 그 블록에서(학기 기본값을 쓰지 않는다). 날짜별 일정의 시각은 그대로 앞선다
+  var vacOwn = termType === '방학' && rows.length > 0;
   if (!rows.length && termType === '방학') {
     // ASSUMPTION: 방학 블록을 따로 정하지 않았으면 같은 요일 유형의 학기 블록을 쓴다(stage1 4절 6번).
     var vacWarned = warnings.length > w0;   // 방학 블록 행이 있었지만 모두 읽을 수 없었다
@@ -181,12 +185,12 @@ function resolveDayPlan_(ymd, src) {
     if (vacWarned) warnings.push('쓸 수 있는 방학 블록이 없어 학기 블록을 썼습니다(' + schedDayTypeKo_(dayType) + ').');
   }
 
-  var def = (src.defaults || {})[dayType] || null;
+  var def = vacOwn ? null : (src.defaults || {})[dayType] || null;
   var start = schedPickHm_(ds && ds.start, '시작', true, warnings) || schedPickHm_(def && def.start, '기본 시작', true, warnings);
   var end = schedPickHm_(ds && ds.end, '종료', false, warnings) || schedPickHm_(def && def.end, '기본 종료', false, warnings);
   var isBase = ['mon_thu', 'fri', 'sat', 'sun'].indexOf(dayType) >= 0;
   if ((!start || !end) && rows.length) {
-    if (isBase && operating) warnings.push('기본 자습 시각이 없어 블록 시각을 썼습니다(' + schedDayTypeKo_(dayType) + ').');
+    if (isBase && operating && !vacOwn) warnings.push('기본 자습 시각이 없어 블록 시각을 썼습니다(' + schedDayTypeKo_(dayType) + ').');
     if (!start) start = rows[0].start;
     if (!end) end = rows.reduce(function (m, r) { return hmToMin_(r.end) > hmToMin_(m) ? r.end : m; }, rows[0].end);
   }
@@ -260,4 +264,34 @@ function schedBlocksFor_(rows, termType, dayType, warnings) {
 function schedDayTypeKo_(dayType) {
   var d = ruleStr_(dayType);
   return { 'mon_thu': '월~목', 'fri': '금요일', 'sat': '토요일', 'sun': '일요일', 'holiday': '휴일' }[d] || d;
+}
+
+/**
+ * 방학 블록이 없는 요일 유형 알림(결정 112, 코딩B 관리자 안내). ymd 기준 지금이거나 60일 안에 시작하는 방학(terms.type '방학', 끝 ≥ ymd,
+ * 시작 ≤ ymd + 60일)마다, 쓸 수 있는 방학 블록이 없는 요일 유형 — 그 날은 학기 블록·학기 시각을 빌려 쓴다(resolveDayPlan_).
+ * 살펴보는 유형 = 그 방학 날짜에 실제로 있는 기본 유형(mon_thu·fri·sat·sun) + 학기 블록에 있는 다른 유형(holiday·exam 등, 날짜별 일정으로만
+ * 생기므로 방학 날짜와 상관없이). ASSUMPTION: 다른 유형은 학기 블록이 있을 때만 알린다(학기에도 없으면 방학에만 빠진 것이 아니다).
+ * → [{termId, name, start_date, end_date, missing:[{dayType, label}]}] (빠진 유형이 있는 방학만, 시작 순)
+ */
+function vacationBlockGaps_(terms, blocks, ymd) {
+  var d = ruleStr_(ymd), horizon = ymdAddDays_(d, 60), sink = [];
+  var BASE = ['mon_thu', 'fri', 'sat', 'sun'];
+  var others = [];
+  (blocks || []).forEach(function (r) {
+    var t = ruleStr_(r && r.day_type);
+    if (r && !schedIsCancelled_(r) && ruleStr_(r.term_type) === '학기' && t && BASE.indexOf(t) < 0 && others.indexOf(t) < 0) others.push(t);
+  });
+  others.sort();
+  return (terms || []).filter(function (t) {
+    var s = ruleStr_(t && t.start_date), e = ruleStr_(t && t.end_date);
+    return ruleStr_(t && t.type) === '방학' && ymdIsValid_(s) && ymdIsValid_(e) && s <= e && e >= d && s <= horizon;
+  }).sort(function (a, b) { return ruleStr_(a.start_date) < ruleStr_(b.start_date) ? -1 : ruleStr_(a.start_date) > ruleStr_(b.start_date) ? 1 : 0; })
+    .map(function (t) {
+      var s = ruleStr_(t.start_date), e = ruleStr_(t.end_date), present = [];
+      for (var x = s, i = 0; x <= e && i < 7; x = ymdAddDays_(x, 1), i++) { var bt = baseDayType_(x); if (present.indexOf(bt) < 0) present.push(bt); }
+      var want = BASE.filter(function (b) { return present.indexOf(b) >= 0; }).concat(others);
+      var missing = want.filter(function (dt) { return !schedBlocksFor_(blocks, '방학', dt, sink).length; })
+        .map(function (dt) { return { dayType: dt, label: schedDayTypeKo_(dt) }; });
+      return { termId: ruleStr_(t.id), name: ruleStr_(t.name), start_date: s, end_date: e, missing: missing };
+    }).filter(function (g) { return g.missing.length; });
 }

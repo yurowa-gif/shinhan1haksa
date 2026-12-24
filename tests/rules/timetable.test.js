@@ -354,10 +354,11 @@ test('ttMonthSlots_: 달 가운데서 기간 종류가 바뀌고 블록이 달�
   assert.throws(() => ctx.ttMonthSlots_('2027-13', {}), /yyyy-MM/);
 });
 
-test('ttMonthSlots_: 1일 쪽 요일 블록이 비어도(종료 시각 뒤 방학 블록) 그 빈 목록을 지키고, 바뀐 뒤 블록이 생기면 mixed', () => {
-  const late = [{ term_type: '방학', day_type: 'mon_thu', seq: '1', start: '23:50', end: '23:59', status: '유효' }]; // 종료(23:50) 뒤 → 뺀다
-  const blocks = ctx.defaultBlockRows_().concat(late);
-  const r = plain(ctx.ttMonthSlots_('2027-08', { terms: TERMS, blocks, defaults: DEFAULTS }));
-  assert.deepStrictEqual(r.slots['월'], [], '8월 2일(방학) 월요일은 블록 없음 — 학기 블록으로 덮지 않는다');
-  assert.deepStrictEqual([r.mixed, r.changeDate], [true, '2027-08-17']);
+test('ttMonthSlots_: 1일 쪽 요일 블록이 비어도(학기 월~목 블록 없음) 그 빈 목록을 지키고, 바뀐 뒤 블록이 생기면 mixed', () => {
+  // R36(결정 112) 뒤로는 방학 블록이 학기 종료 시각 때문에 빠지지 않으므로, 빈 목록은 '학기 월~목 블록 없음'으로 만든다
+  const vac = [{ term_type: '방학', day_type: 'mon_thu', seq: '1', start: '09:00', end: '12:00', status: '유효' }];
+  const blocks = ctx.defaultBlockRows_().filter((b) => !(b.term_type === '학기' && b.day_type === 'mon_thu')).concat(vac);
+  const r = plain(ctx.ttMonthSlots_('2027-07', { terms: TERMS, blocks, defaults: DEFAULTS }));
+  assert.deepStrictEqual(r.slots['월'], [], '7월 5일(학기) 월요일은 블록 없음 — 방학 블록으로 덮지 않는다');
+  assert.deepStrictEqual([r.mixed, r.changeDate], [true, '2027-07-18']);
 });
