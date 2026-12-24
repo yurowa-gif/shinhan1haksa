@@ -90,21 +90,67 @@ test('거부: 담당이 아닌 학사 교사·출결 담당·근무교사·관�
   assert.strictEqual(x.notes().length, 0);
 });
 
-test('cancelOutMeeting: 작성한 담당교사 본인만(남의 면담 id는 denied:counsel.cancel), 취소하면 관문이 다시 막히고 행은 남는다', () => {
+test('cancelOutMeeting(결정 108): 지금 담당교사·관리자가 취소(쓴 사람이 누구든), 그 밖은 거부 · 취소하면 관문이 다시 막히고 행은 남는다', () => {
   const x = makeEnv();
   x.two(x.mine);
   meet(x, T1);
   const note = x.notes()[0];
-  x.env.expectDenied(T2, 'counsel.cancel', 'cancelOutMeeting', note.id, '다른 선생님이 취소');
-  for (const who of [ADMIN, ATT, HOMEROOM]) x.env.expectDenied(who, 'counsel.cancel', 'cancelOutMeeting', note.id, '취소 시도');
+  x.env.expectDenied(T2, 'counsel.save', 'cancelOutMeeting', note.id, '담당이 아닌 교사');   // 역할은 맞고 학생 범위(락 안)에서 거부
+  for (const who of [ATT, HOMEROOM, STUDENT, PARENT, DUTY]) x.env.expectDenied(who, 'counsel.out2.cancel', 'cancelOutMeeting', note.id, '취소 시도');
   assert.strictEqual(x.notes()[0].status, '유효');
   assert.strictEqual(call(x, T1, 'cancelOutMeeting', note.id, 'x').ok, false, '사유 1자');
+  assert.strictEqual(call(x, T1, 'cancelOutMeeting', note.id, 'ㄱ'.repeat(201)).ok, false, '사유 201자');
   assert.strictEqual(call(x, T1, 'cancelOutMeeting', 'no-such', '없는 면담').ok, false);
   assert.strictEqual(call(x, T1, 'cancelOutMeeting', note.id, '날짜를 잘못 적었습니다').ok, true);
   assert.deepStrictEqual([x.notes().length, x.notes()[0].status, x.notes()[0].cancel_reason], [1, '취소', '날짜를 잘못 적었습니다']);
   assert.deepStrictEqual(call(x, ADMIN, 'confirmOutDismissal', x.mine.id), { ok: false, reason: '면담 기록 필요' });
   assert.strictEqual(call(x, T1, 'cancelOutMeeting', note.id, '또 취소').ok, false, '이미 취소');
   assert.strictEqual(meet(x, T1).ok, true, '다시 기록할 수 있다');
+  assert.ok(x.env.auditActions().includes('update'), 'audit_log에 남는다');
+});
+
+test('결정 108: 관리자는 남(담당교사)이 쓴 면담을 취소한다 · 일반 상담일지는 관리자도 못 취소 · 관리자+학사 교사 겸직도 된다', () => {
+  const x = makeEnv();
+  x.two(x.mine); meet(x, T1);
+  const note = x.notes()[0];
+  assert.strictEqual(call(x, ADMIN, 'cancelOutMeeting', note.id, '관리자가 취소합니다').ok, true);
+  assert.deepStrictEqual([x.notes()[0].status, x.notes()[0].cancel_reason], ['취소', '관리자가 취소합니다']);
+  assert.ok(x.env.rows('audit_log').some((a) => a.action === 'update' && a.created_by === ADMIN && /counsel_notes/.test(a.sheet)), '취소한 사람(관리자)이 audit에 남는다');
+  // 일반 상담일지: counsel.cancel(담당교사 전용)에 관리자를 넣지 않았다
+  const r = plain(x.env.call(T1, 'saveCounselNote', { studentId: x.mine.id, date: TODAY, type: '학습', target: '학생', content: '가짜 일반 상담', showToParent: false }));
+  assert.strictEqual(r.ok, true, JSON.stringify(r));
+  x.env.expectDenied(ADMIN, 'counsel.cancel', 'cancelCounselNote', r.id, '관리자가 일반 상담일지 취소 시도');
+  // 겸직 계정
+  const y = makeEnv(); y.two(y.mine); meet(y, T1);
+  y.env.asOwner((c) => c.addUser('fake.both@example.com', '가짜겸직', 'admin,hall_teacher'));
+  assert.strictEqual(call(y, 'fake.both@example.com', 'cancelOutMeeting', y.notes()[0].id, '겸직 계정이 취소').ok, true);
+});
+
+test('결정 108: 지금 담당교사는 옛 담당이 쓴 면담도 취소한다 · 작성자 계정이 꺼져도 · 담당이 바뀐 옛 작성자는 거부(관리자가 아니면)', () => {
+  const x = makeEnv();
+  x.two(x.mine); meet(x, T1);
+  const note = x.notes()[0];
+  const en = x.env.rows('enrollments').find((e) => e.term_id === x.term.id && e.student_id === x.mine.id);
+  x.env.asOwner((c) => c.updateRecord_('enrollments', en.id, { teacher_email: T2 }, ADMIN));   // 담당이 T2로 바뀜
+  x.env.expectDenied(T1, 'counsel.save', 'cancelOutMeeting', note.id, '옛 담당이 취소');
+  assert.strictEqual(x.notes()[0].status, '유효');
+  // 옛 작성자 계정이 꺼졌어도 지금 담당교사는 취소할 수 있다
+  const u = x.env.rows('users').find((r) => r.email === T1);
+  x.env.asOwner((c) => c.updateRecord_('users', u.id, { active: 'FALSE' }, ADMIN));
+  assert.strictEqual(call(x, T2, 'cancelOutMeeting', note.id, '새 담당이 취소합니다').ok, true);
+  assert.deepStrictEqual([x.notes()[0].status, x.notes()[0].cancel_reason], ['취소', '새 담당이 취소합니다']);
+});
+
+test('결정 108: 오늘 근무교사라는 이유로 통과하지 않는다 · 퇴실 확정에 쓰인 면담·이미 퇴실한 학생은 관리자도 취소 불가', () => {
+  const x = makeEnv();
+  x.two(x.mine); meet(x, T1);
+  const note = x.notes()[0];
+  x.env.asOwner((c) => c.appendRecord_('duty_slots', { date: TODAY, slot: '21:30조', end_time: '21:30', original_email: T2, actual_email: T2, swapped_at: '', swapped_by: '', status: '유효', memo: '' }, ADMIN));
+  x.env.expectDenied(T2, 'counsel.save', 'cancelOutMeeting', note.id, '근무교사');
+  const y = makeEnv(); y.two(y.mine); meet(y, T1);
+  y.env.asOwner((c) => c.appendRecord_('status_changes', { student_id: y.mine.id, item: '학사', value: '퇴실', effective_date: '2027-03-10', reason: '2OUT 퇴실', memo: '[2OUT] out:x note:' + y.notes()[0].id, status: '유효' }, ADMIN));
+  assert.strictEqual(call(y, ADMIN, 'cancelOutMeeting', y.notes()[0].id, '관리자도 퇴실 근거는 못 지움').ok, false);
+  assert.strictEqual(y.notes()[0].status, '유효');
 });
 
 test('면담이 연결된 OUT이 취소되면 그 면담은 세지 않는다(결정 51), (가정) 퇴실이 잡힌 뒤에는 면담을 취소할 수 없다', () => {
@@ -137,7 +183,7 @@ test('listOuts 면담 칸: 담당교사·관리자·그 반 담임은 날짜·�
   const mineView = find(call(x, T1, 'listOuts', { scope: 'term' }));
   assert.deepStrictEqual([mineView.state, mineView.meeting.date, !!mineView.meeting.noteId, mineView.canMeeting], ['recorded', TODAY, true, false]);
   const adm = find(call(x, ADMIN, 'listOuts', { scope: 'term' }));
-  assert.deepStrictEqual([adm.state, adm.canConfirm, adm.meeting.noteId], ['recorded', true, undefined], '관리자는 확정 버튼, 남의 면담 id는 없다');
+  assert.deepStrictEqual([adm.state, adm.canConfirm, !!adm.meeting.noteId], ['recorded', true, true], '관리자는 확정 버튼·취소(결정 108)용 면담 id');
   for (const who of [T2, ATT]) {
     const v = find(call(x, who, 'listOuts', { scope: 'term' }));
     assert.ok(v, who + ': OUT 수는 보인다');
@@ -148,6 +194,12 @@ test('listOuts 면담 칸: 담당교사·관리자·그 반 담임은 날짜·�
   assert.ok(hrStudent, '담임 반에 다른 학생이 있어야 시험이 의미 있다');
   x.two(hrStudent);
   assert.strictEqual(call(x, HOMEROOM, 'listOuts', { scope: 'term' }).summary.find((s) => s.studentId === hrStudent.id).state, 'need');
+  // 결정 108: 담임에게는 면담이 보여도 취소용 id(noteId)·취소 권한은 나가지 않는다
+  const hrEn = x.env.rows('enrollments').find((e) => e.term_id === x.term.id && e.student_id === hrStudent.id);
+  assert.strictEqual(meet(x, hrEn.teacher_email, { studentId: hrStudent.id }).ok, true);
+  const hv = call(x, HOMEROOM, 'listOuts', { scope: 'term' }).summary.find((s) => s.studentId === hrStudent.id);
+  assert.deepStrictEqual([hv.state, !!hv.meeting.date, hv.meeting.noteId], ['recorded', true, undefined], '담임: 면담은 보이지만 취소 id는 없다');
+  assert.strictEqual(call(x, hrEn.teacher_email, 'listOuts', { scope: 'term' }).summary.find((s) => s.studentId === hrStudent.id).meeting.noteId !== undefined, true, '그 학생의 담당교사에게는 있다');
   for (const who of [T1, T2, ATT, ADMIN, HOMEROOM]) {
     const j = JSON.stringify(call(x, who, 'listOuts', { scope: 'targets' }));
     assert.ok(!j.includes(MARK) && !j.includes('@'), who);
@@ -196,7 +248,7 @@ test('(가정) 재입실: 2OUT 퇴실 뒤 다시 입실하면 옛 면담으로 �
   assert.strictEqual(call(x, ADMIN, 'confirmOutDismissal', x.mine.id).ok, true);
 });
 
-test('면담 칸·취소 범위: 오늘 근무교사는 못 보고, 학사 교사+출결 계정도 담당이 아니면 비고, 담당이 바뀐 뒤 옛 담당의 취소는 denied:counsel.save, 학생·학부모·근무표 담당자는 denied:counsel.cancel', () => {
+test('면담 칸·취소 범위: 오늘 근무교사는 못 보고, 학사 교사+출결 계정도 담당이 아니면 비고, 담당이 바뀐 뒤 옛 담당의 취소는 denied:counsel.save, 학생·학부모·근무표 담당자는 denied:counsel.out2.cancel', () => {
   const x = makeEnv();
   x.two(x.mine); meet(x, T1);
   const note = x.notes()[0];
@@ -205,7 +257,7 @@ test('면담 칸·취소 범위: 오늘 근무교사는 못 보고, 학사 교�
     const v = call(x, who, 'listOuts', { scope: 'targets' }).summary.find((s) => s.studentId === x.mine.id);
     assert.deepStrictEqual([v.state, v.meeting, v.canMeeting], [undefined, undefined, undefined], who);
   }
-  for (const who of [STUDENT, PARENT, DUTY]) x.env.expectDenied(who, 'counsel.cancel', 'cancelOutMeeting', note.id, '취소 시도');
+  for (const who of [STUDENT, PARENT, DUTY]) x.env.expectDenied(who, 'counsel.out2.cancel', 'cancelOutMeeting', note.id, '취소 시도');
   const en = x.env.rows('enrollments').find((e) => e.term_id === x.term.id && e.student_id === x.mine.id);
   x.env.asOwner((c) => c.updateRecord_('enrollments', en.id, { teacher_email: T2 }, ADMIN));
   x.env.expectDenied(T1, 'counsel.save', 'cancelOutMeeting', note.id, '담당이 바뀐 뒤 취소');
