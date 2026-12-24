@@ -86,11 +86,13 @@
     }
 
     /* ───────── 위쪽 ───────── */
+    /* 결과를 넣을 수 있는 사람(출결 담당·관리자)인가. 아직 못 불러왔으면 true로 본다. 학사 교사·담임은 보기만 한다(결정 110: 학사 교사에게도 학생 전체가 나온다) */
+    function canEditNow() { return !state.data || state.data.canEdit !== false; }
     function drawHead() {
       clear(head);
       var d = state.data || state.totals;
       head.appendChild(el('h2', { text: (d ? d.term.name + ' · ' : '') + '출결 결과 정리' }));
-      head.appendChild(UI.segmented({ label: '화면', value: state.tab, options: [{ value: 'grid', label: '결과 입력' }, { value: 'totals', label: '학생별 누적' }],
+      head.appendChild(UI.segmented({ label: '화면', value: state.tab, options: [{ value: 'grid', label: canEditNow() ? '결과 입력' : '날짜별 결과' }, { value: 'totals', label: '학생별 누적' }],
         onchange: function (v) { state.tab = v; state.open = null; load(); } }));
       if (state.tab === 'grid') {
         head.appendChild(el('div', { style: 'margin-top:8px' }, [UI.segmented({ label: '보기', value: state.view, options: [{ value: 'day', label: '하루' }, { value: 'week', label: '주' }, { value: 'month', label: '달' }],
@@ -154,7 +156,7 @@
         }
         var line = el('div', { class: 'res-rec', style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' }, [
           el('div', {}, [el('div', { text: s.number + '번 ' + s.name }), status]),
-          x.operating ? el('button', { type: 'button', class: 'btn secondary', text: c && c[1] ? '보기' : '결과 입력', onclick: function () { openCell(s, x.date); } }) : null
+          x.operating ? el('button', { type: 'button', class: 'btn secondary', text: c && c[1] || !canEditNow() ? '보기' : '결과 입력', onclick: function () { openCell(s, x.date); } }) : null
         ]);
         list.appendChild(line);
       });
