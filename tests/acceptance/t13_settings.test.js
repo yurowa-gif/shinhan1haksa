@@ -85,7 +85,8 @@ test('T13 stale·audit(C54): 두 관리자가 같은 키를 고치면 나중 사
   assert.strictEqual(a.length, 1);
   assert.deepStrictEqual([JSON.parse(a[0].before).value, JSON.parse(a[0].after).value, a[0].created_by], ['공석', '빈자리', OWNER]);
   const it = items(env).find((i) => i.key === 'print.vacant_label');
-  assert.deepStrictEqual([it.updatedBy, it.isDefault], [OWNER, false]);
+  assert.ok(!('updatedBy' in it), '이메일은 응답에 없다(바꾼 사람 이메일은 audit_log의 created_by로 확인)');
+  assert.deepStrictEqual([typeof it.updatedByName, !!it.updatedAt, it.isDefault], ['string', true, false]);
 });
 
 test('T13 읽는 쪽(C54): 저장 다음 호출부터 상담 유형 목록·특이사항 칩 순서·급식 당일 마감이 바뀐다', () => {
