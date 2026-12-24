@@ -214,7 +214,8 @@ function submitCareerProfile(input) {
     if (plan.errors.length) return carFail_(plan.errors);
     // 두 번 누르기: 가장 최근 버전과 다섯 칸·공개 칸이 같으면 새 버전을 만들지 않는다(기록은 지울 수 없어 복제본이 그대로 쌓인다)
     var last = careerLatest_(d.profiles, sid);
-    if (last && ruleStr_(last.parent_fields) === ruleStr_(plan.patch.parent_fields) && Object.keys(chk.row).every(function (k) { return ruleStr_(last[k]) === ruleStr_(chk.row[k]); })) {
+    // 지난 기간의 버전과 같은 내용이어도 새 기간에는 새 버전을 쌓는다 — '미제출'은 그 기간(term_id)에 낸 버전이 있는지로 가르므로 복제로 보면 계속 미제출로 남는다
+    if (last && ruleStr_(last.term_id) === ruleStr_(term.id) && ruleStr_(last.parent_fields) === ruleStr_(plan.patch.parent_fields) && Object.keys(chk.row).every(function (k) { return ruleStr_(last[k]) === ruleStr_(chk.row[k]); })) {
       return { ok: true, duplicate: true, version: Number(ruleStr_(last.version)) };
     }
     var version = careerNextVersion_(d.profiles, sid);

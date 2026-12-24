@@ -258,3 +258,22 @@ test('같은 입력 두 번 → 한 줄: 프로필 제출(가장 최근 버전�
   env.call(T1, 'cancelCareerFeedback', fb.id, '시험 취소');
   assert.ok(!env.call(T1, 'addCareerFeedback', sid, last.id, '가짜 중복 피드백').duplicate, '취소한 줄은 중복으로 보지 않는다');
 });
+
+test('같은 내용이어도 지난 기간 버전이면 새 기간에는 새 버전을 쌓고, 그래서 미제출에서 빠진다(careerMissing_)', () => {
+  const env = newEnv(), sid = me(env).id;
+  const term = env.asOwner((c) => plain(c.getCurrentTerm_()));
+  assert.strictEqual(env.call(ST, 'submitCareerProfile', OK).ok, true);
+  const mine = () => profs(env, sid);
+  // 지금까지 낸 버전을 모두 지난 기간 것으로 돌린다
+  mine().forEach((r) => env.asOwner((c) => c.updateRecord_('career_profiles', r.id, { term_id: 'old-term' }, OWNER)));
+  const missing = () => env.asOwner((c) => JSON.stringify(c.careerMissing_(c.readAll_('enrollments'), c.readAll_('status_changes'), c.readAll_('career_profiles'), Object.assign({}, term, { career_due: '2027-03-01' }), '2027-04-20')));
+  assert.ok(missing().indexOf(sid) >= 0, '이번 기간에 낸 버전이 없어 미제출');
+  const n = mine().length;
+  const r = env.call(ST, 'submitCareerProfile', OK);   // 지난 기간 마지막 버전과 같은 내용
+  assert.ok(r.ok && !r.duplicate, JSON.stringify(r));
+  assert.strictEqual(mine().length, n + 1);
+  assert.strictEqual(mine().pop().term_id, term.id);
+  assert.ok(missing().indexOf(sid) < 0, '이번 기간에 냈으니 미제출에서 빠진다');
+  assert.strictEqual(env.call(ST, 'submitCareerProfile', OK).duplicate, true, '같은 기간에 한 번 더 → 한 버전');
+  assert.strictEqual(mine().length, n + 1);
+});
