@@ -14,31 +14,34 @@ function newEnv() {
 }
 const row = (env, key) => env.rows('settings', 'config').filter((r) => r.key === key)[0];
 
-test('목록: 키 전부(DEFAULT_SETTINGS) 묶음 안에 있고 기본값 그대로면 isDefault', () => {
+test('목록: 키 22개 전부 묶음 안에 있고(규칙 SettingRules가 정한 이름·순서), 기본값 그대로면 isDefault, 고치지 않는 값은 editable false', () => {
   const env = newEnv();
   const r = env.call(OWNER, 'getSettings');
+  assert.deepStrictEqual(plain(r.groups.map((g) => g.group)), ['자습 시간', '급식', '특이사항', '출석부·인쇄', '시간표 제출', '고르는 목록']);
   const items = [].concat(...r.groups.map((g) => g.items));
-  assert.strictEqual(items.length, env.asOwner((c) => c.DEFAULT_SETTINGS.length));
+  assert.strictEqual(items.length, 22);
   assert.deepStrictEqual(plain(items.map((i) => i.key)).sort(), plain(env.asOwner((c) => c.DEFAULT_SETTINGS.map((s) => s[0]))).sort());
-  assert.ok(items.every((i) => i.isDefault && i.label && i.uses && i.value === i.defaultValue));
+  assert.ok(items.every((i) => i.isDefault && i.label && i.help && i.value === i.def));
+  assert.deepStrictEqual(plain(items.filter((i) => !i.editable).map((i) => i.key)), ['attendance.legend']);
+  assert.strictEqual(items.find((i) => i.key === 'study.weekday.end').pair, 'study.weekday.start');
 });
 
-test('기본값은 모두 자기 검사를 통과한다(어긋나면 지금 동작과 달라진다)', () => {
+test('기본값을 그대로 미리 보기하면 모두 통과하고 바뀌는 것은 없다(고치지 않는 값은 오류)', () => {
   const env = newEnv();
-  env.asOwner((c) => {
-    c.DEFAULT_SETTINGS.forEach((s) => {
-      const out = plain(c.setCheck_(s[0], s[1], { rows: [] }));
-      assert.ok(out.ok, s[0] + ': ' + out.errors.join('/'));
-      assert.strictEqual(out.value, s[1], s[0] + ' 정리된 값이 기본값과 같다');
-    });
+  const items = [].concat(...env.call(OWNER, 'getSettings').groups.map((g) => g.items));
+  items.filter((i) => i.editable).forEach((i) => {
+    const p = env.call(OWNER, 'previewSetting', i.key, i.def);
+    assert.ok(p.ok && !p.changed && p.value === i.def, i.key + ' ' + JSON.stringify(p.errors));
   });
+  const lg = env.call(OWNER, 'previewSetting', 'attendance.legend', 'x');
+  assert.strictEqual(lg.ok, false); assert.ok(/고치지 않습니다/.test(lg.errors[0]));
 });
 
-test('미리 보기: 잘못된 값은 오류, 쓰지는 않는다', () => {
+test('미리 보기: 잘못된 값은 규칙 문장으로 오류, 쓰지는 않는다', () => {
   const env = newEnv();
-  const bad = [['study.weekday.start', '25:00'], ['study.weekday.end', '18:00'], ['timetable.submit_start_day', '29'], ['timetable.submit_start_day', '40'], ['timetable.submit_end_day', 'abc'],
-    ['exception.types', ''], ['exception.types', '병결,병결'], ['counsel.types', '학습,2OUT 학부모 면담'], ['exception.auto_out_types', '없는유형'],
-    ['attendance.end_type_day_types', 'mon_thu,xx'], ['exception.type_short', '병결병'], ['print.title', 'ㅁ'.repeat(41)], ['nope.key', 'x']];
+  const bad = [['study.weekday.start', '25:00'], ['study.weekday.end', '18:00'], ['timetable.submit_start_day', '29'], ['timetable.submit_end_day', 'abc'],
+    ['exception.types', ''], ['exception.types', '병결,병결'], ['exception.auto_out_types', '없는유형'], ['attendance.end_type_day_types', 'mon_thu,xx'],
+    ['exception.type_short', '병결:병결병'], ['print.title', 'ㅁ'.repeat(21)], ['attendance.legend', 'x'], ['nope.key', 'x']];
   bad.forEach(([k, v]) => { const p = env.call(OWNER, 'previewSetting', k, v); assert.strictEqual(p.ok, false, k + '=' + v); assert.ok(p.errors.length, k); });
   assert.strictEqual(row(env, 'study.weekday.start').value, '18:30');
 });
@@ -67,16 +70,22 @@ test('저장: 같은 값이면 아무것도 안 한다, 화면이 본 값과 다
   assert.strictEqual(e.ok, false); assert.strictEqual(row(env, 'study.weekday.end').value, '23:50');
 });
 
-test('쓰이고 있는 값을 목록에서 빼면 건수 경고(막지는 않는다) — 일정 종류·상담 유형', () => {
+test('쓰이고 있는 값을 목록에서 빼면 건수 경고(막지는 않는다) — 일정 종류·상담 유형·특이사항(이번 기간 기준 안내)', () => {
   const env = newEnv();
   env.asOwner((c) => { c.appendRecord_('events', { start_date: '2027-04-22', end_date: '2027-04-22', title: '가짜 시험', kind: '시험', memo: '', status: '유효', cancel_reason: '' }, OWNER); });
   const p = env.call(OWNER, 'previewSetting', 'event.kinds', '행사,특강,휴업,기타');
-  assert.ok(p.ok && p.removed.indexOf('시험') >= 0);
-  assert.ok(p.warnings.some((w) => /'시험'/.test(w) && /1건/.test(w)), JSON.stringify(p.warnings));
+  assert.ok(p.ok && p.warnings.some((w) => /"시험"/.test(w) && /일정 1건/.test(w)), JSON.stringify(p));
   assert.strictEqual(env.call(OWNER, 'saveSetting', 'event.kinds', '행사,특강,휴업,기타', { current: '시험,행사,특강,휴업,기타' }).ok, true, '경고는 저장을 막지 않는다');
   assert.strictEqual(env.rows('events').filter((r) => r.kind === '시험').length, 1, '기존 기록은 그대로');
   const p2 = env.call(OWNER, 'previewSetting', 'counsel.types', '학습,생활,진로,진학,건강,가정');
-  assert.ok(p2.ok); assert.deepStrictEqual(plain(p2.removed), ['기타']);
+  assert.ok(p2.ok);
+  // 특이사항: 이번 기간 탭에서 센다 → 기준 안내가 따라온다
+  const term = env.asOwner((c) => plain(c.getCurrentTerm_()));
+  env.asOwner((c) => { c.ensureTermSheet_('exceptions', term.id); c.appendRecord_(c.termSheetName_('exceptions', term.id), { term_id: term.id, group_id: 'g', student_id: 's', date: '2027-04-20', blocks: 'ALL', type: '기타', reason: '', status: '확정', requested_by: OWNER, requested_at: '', confirmed_by: '', confirmed_at: '', cancel_reason: '' }, OWNER); });
+  const types = env.asOwner((c) => c.DEFAULT_SETTINGS.filter((s) => s[0] === 'exception.types')[0][1]);
+  const q = env.call(OWNER, 'previewSetting', 'exception.types', types.split(',').filter((x) => x !== '기타').join(','));
+  assert.ok(q.ok && q.warnings.some((w) => /"기타"/.test(w) && /특이사항 1건/.test(w)), JSON.stringify(q));
+  assert.ok(/이번 운영 기간/.test(q.usedBasis), q.usedBasis);
 });
 
 test('행이 없어도(설정 시트에 키가 없어도) 저장하면 그 키 한 줄만 만든다 — 다른 키는 만들지 않는다', () => {
@@ -114,14 +123,16 @@ test('다른 설정이 쓰는 값은 뺄 수 없다(자동 1OUT 유형) — 막�
   assert.ok(q.ok && q.warnings.some((w) => /대회 참가/.test(w) && /짧은 이름/.test(w)), JSON.stringify(q));
 });
 
-test('목록 응답: 고르기 종류에는 choices, 마지막으로 바꾼 사람 이름(users에서)', () => {
+test('목록 응답: 고르기 종류에는 choices, 뺄 수 없는 유형은 locked(까닭), 마지막으로 바꾼 사람 이름(users에서)', () => {
   const env = newEnv();
-  const items = [].concat(...env.call(OWNER, 'getSettings').groups.map((g) => g.items));
-  const auto = items.find((i) => i.key === 'exception.auto_out_types');
+  const items = () => [].concat(...env.call(OWNER, 'getSettings').groups.map((g) => g.items));
+  const auto = items().find((i) => i.key === 'exception.auto_out_types');
   assert.strictEqual(auto.kind, 'subset'); assert.ok(auto.choices.some((c) => c.value === '미인정지각'));
-  assert.deepStrictEqual(plain(items.find((i) => i.key === 'attendance.end_type_day_types').choices.map((c) => c.label)), ['월~목', '금', '토', '일']);
-  assert.deepStrictEqual(plain(env.call(OWNER, 'getSettings').groups.map((g) => g.name)), ['자습 시간', '급식', '특이사항', '출석부·인쇄', '시간표 제출', '고르는 목록']);
+  assert.deepStrictEqual(plain(items().find((i) => i.key === 'attendance.end_type_day_types').choices.map((c) => c.label)), ['월~목', '금', '토', '일', '휴일']);
+  const locked = items().find((i) => i.key === 'exception.types').locked;
+  assert.ok(locked['병결'] && locked['학사 내 프로그램(파워클래스·면접특강 등)'] && !locked['기타'], JSON.stringify(locked));
+  assert.ok(/자동 1OUT/.test(locked['미인정지각']) === false, '기능이 쓰는 이름이면 그 까닭이 먼저');
   assert.strictEqual(env.call(OWNER, 'saveSetting', 'print.title', '새 제목', { current: '신한학사 출석부' }).ok, true);
-  const t = [].concat(...env.call(OWNER, 'getSettings').groups.map((g) => g.items)).find((i) => i.key === 'print.title');
+  const t = items().find((i) => i.key === 'print.title');
   assert.strictEqual(t.updatedBy, OWNER); assert.ok(t.updatedAt); assert.strictEqual(t.isDefault, false);
 });

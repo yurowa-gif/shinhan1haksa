@@ -3,12 +3,19 @@
   .set-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); border-bottom: 1px solid var(--line); }
   .set-line:last-child { border-bottom: 0; }
   .set-line .btn, .set-add .btn { flex: 0 0 auto; white-space: nowrap; min-width: 72px; }
+  .set-line .set-move { min-width: var(--tap); padding-left: 0; padding-right: 0; }
+  .set-why { margin: -4px 0 8px; }
   .set-name { flex: 1 1 auto; min-width: 0; word-break: keep-all; }
   .set-name.is-off { text-decoration: line-through; color: var(--muted); }
   .set-tag { flex: 0 0 auto; white-space: nowrap; }
   .set-add { display: flex; gap: 8px; align-items: flex-start; }
   .set-add .field { flex: 1 1 auto; margin-bottom: 0; }
-  .set-checks label { display: flex; align-items: center; gap: 10px; min-height: var(--tap); }
+  .set-checks label { display: flex; align-items: center; gap: 12px; min-height: var(--tap); }
+  .set-checks input[type=checkbox] { flex: 0 0 auto; width: 28px; height: 28px; min-height: 0; margin: 0; }
+  .set-checks span { flex: 1 1 auto; }
+  .set-line.set-wrap { flex-wrap: wrap; padding: 4px 0; }
+  .set-line.set-wrap .set-name { flex: 1 1 10em; }
+  .set-btns { display: flex; gap: 8px; margin-left: auto; align-items: center; }
   .set-pair-short { width: 7em; flex: 0 0 auto; min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--field-line); border-radius: var(--radius-sm); background: var(--card); color: var(--text); font: inherit; }
   .set-change { font-size: 1.15em; word-break: keep-all; }
   .set-change s { color: var(--muted); }
@@ -44,6 +51,8 @@
       state.data.groups.forEach(function (g) { g.items.forEach(function (i) { if (i.key === key) found = i; }); });
       return found;
     }
+    /** el()은 disabled:false도 속성으로 달아 버리므로(= 꺼짐) 속성으로 켜고 끈다 */
+    function dis(node, off) { node.disabled = !!off; return node; }
     function splitList(v) { return String(v || '').split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; }); }
 
     /** 줄에 보일 값(목록은 개수로 줄인다) */
@@ -53,8 +62,7 @@
       return fullValue(it, value);
     }
     function fullValue(it, value) {
-      if (it.kind === 'endday') return value === 'last' ? '말일' : value + '일';
-      if (it.kind === 'day') return value + '일';
+      if (it.kind === 'number') return value === 'last' ? '말일' : value + '일';
       if (it.kind === 'subset' && it.choices) {
         var names = {}; it.choices.forEach(function (c) { names[c.value] = c.label; });
         return splitList(value).map(function (v) { return names[v] || v; }).join(', ');
@@ -70,14 +78,14 @@
       clear(head);
       head.appendChild(el('p', { class: 'muted', text: '여기서 바꾼 값은 앱 전체에 반영됩니다. 한 번에 한 값만 고치고, 저장하기 전에 무엇이 바뀌는지 먼저 보여 드립니다.' }));
       state.data.groups.forEach(function (g) {
-        head.appendChild(el('h3', { class: 'set-group-title', text: g.name }));
+        head.appendChild(el('h3', { class: 'set-group-title', text: g.group }));
         var box = el('div');
         g.items.forEach(function (it) {
           var open = function () { if (!wideMq.matches) Nav.go('k:' + it.key); openItem(it.key); };
           box.appendChild(el('div', { class: 'ld-row' }, [
             el('button', { type: 'button', class: 'ld-pick', 'aria-current': state.sel === it.key ? 'true' : 'false', onclick: open }, [
               el('span', { class: 'ld-name', text: it.label }), el('span', { class: 'muted', text: shortValue(it, it.value) })]),
-            it.isDefault ? null : UI.statusPill('mute', '기본값과 다름')
+            !it.editable ? UI.statusPill('mute', '여기서 고치지 않음') : it.isDefault ? null : UI.statusPill('mute', '기본값과 다름')
           ]));
         });
         head.appendChild(box);
@@ -95,12 +103,13 @@
       if (!it) { toList(); return; }
       var card = el('div', { class: 'card' });
       card.appendChild(el('h2', { text: it.label }));
-      card.appendChild(el('p', { class: 'muted', text: it.uses + '.' }));
-      var rows = [['지금 값', headValue(it, it.value) + (it.isDefault ? '' : '  (기본값과 다름)')], ['기본값', headValue(it, it.defaultValue) + (it.isDefault && (it.kind === 'list' || it.kind === 'pairs') ? '(기본 목록)' : '')],
+      card.appendChild(el('p', { class: 'muted', text: it.help }));
+      var rows = [['지금 값', headValue(it, it.value) + (it.isDefault ? '' : '  (기본값과 다름)')], ['기본값', headValue(it, it.def) + (it.isDefault && (it.kind === 'list' || it.kind === 'pairs') ? '(기본 목록)' : '')],
         ['마지막으로 바꾼 사람', it.updatedAt ? (it.updatedByName || '') + (it.updatedByName ? ' · ' : '') + whenText(it.updatedAt) : '아직 바꾼 적이 없습니다(기본값 그대로)']];
       card.appendChild(kv(rows));
       card.appendChild(el('button', { type: 'button', class: 'btn secondary row-btn ld-narrow', text: '목록으로', onclick: function () { Nav.back(toList); } }));
       body.appendChild(card);
+      if (!it.editable) { body.appendChild(el('div', { class: 'notice info', text: '이 값은 여기서 고치지 않습니다. 까닭은 위 설명을 봐 주세요.' })); return; }
       if (state.saved) body.appendChild(el('div', { class: 'notice ok', role: 'status', text: state.saved }));
       editCard = el('div', { class: 'card' });
       body.appendChild(editCard);
@@ -115,10 +124,10 @@
       editor = makeEditor(it, onEdited);
       editCard.appendChild(editor.node);
       if (it.kind === 'subset' && it.key === 'exception.auto_out_types') editCard.appendChild(el('div', { class: 'muted', text: '바꿔도 이미 기록된 OUT은 그대로입니다. 지금부터 확정하는 것만 달라집니다.' }));
-      if (!it.isDefault) editCard.appendChild(el('div', { class: 'set-actions' }, [el('button', { type: 'button', class: 'btn secondary', text: '기본값(' + fullValue(it, it.defaultValue) + ')으로 되돌리기', onclick: function () { resetToDefault(it); } })]));
+      if (!it.isDefault) editCard.appendChild(el('div', { class: 'set-actions' }, [el('button', { type: 'button', class: 'btn secondary', text: '기본값(' + fullValue(it, it.def) + ')으로 되돌리기', onclick: function () { resetToDefault(it); } })]));
     }
     function resetToDefault(it) {
-      var holder = editor.node, fresh = makeEditor(Object.assign({}, it, { value: it.defaultValue }), onEdited);
+      var holder = editor.node, fresh = makeEditor(Object.assign({}, it, { value: it.def }), onEdited);
       holder.parentNode.replaceChild(fresh.node, holder); editor = fresh; onEdited();
     }
     function currentValue() { return editor ? editor.get() : ''; }
@@ -153,6 +162,7 @@
       if (!p.ok) {
         editor.setError(p.errors.join(' '));
         resultBox.appendChild(el('div', { class: 'notice warn', text: '저장하지 않았습니다. 지금 값은 ' + headValue(it, it.value) + ' 그대로입니다.' }));
+        if (it.pair) resultBox.appendChild(el('button', { type: 'button', class: 'btn secondary', text: it.pairLabel + ' 열기', onclick: function () { if (!wideMq.matches) Nav.go('k:' + it.pair); openItem(it.pair); } }));
         if (it.key === 'exception.types' && p.errors.join(' ').indexOf('자동 1OUT') >= 0) resultBox.appendChild(el('button', { type: 'button', class: 'btn secondary', text: '자동 1OUT 유형 열기', onclick: function () { if (!wideMq.matches) Nav.go('k:exception.auto_out_types'); openItem('exception.auto_out_types'); } }));
         return;
       }
@@ -161,6 +171,7 @@
       c.appendChild(changeLine(it, p));
       c.appendChild(el('p', { class: 'muted', text: '화면을 새로 불러올 때부터 반영됩니다. 이미 기록된 것과 받아 둔 출석부 PDF는 바뀌지 않습니다.' }));
       (p.warnings || []).forEach(function (w) { c.appendChild(el('div', { class: 'notice warn', text: w })); });
+      if (p.usedBasis && (p.warnings || []).length) c.appendChild(el('div', { class: 'muted', text: p.usedBasis }));
       resultBox.appendChild(c);
     }
     function changeLine(it, p) {
@@ -204,21 +215,22 @@
         t.addEventListener('input', changed);
         fieldBox = UI.field('새 값', t, { name: 'value', hint: '기기에 따라 오전·오후로 보입니다. 미리 보기에서 24시간(예: 23:30)으로 다시 보여 드립니다.' });
         ed.node.appendChild(fieldBox); ed.get = function () { return t.value; };
-      } else if (it.kind === 'day' || it.kind === 'endday') {
+      } else if (it.kind === 'number') {
+        var isEnd = it.key === 'timetable.submit_end_day';
         var n = el('input', { type: 'number', inputmode: 'numeric', min: '1', max: '28', value: it.value === 'last' ? '' : it.value, 'aria-label': it.label });
         var last = it.value === 'last';
         n.addEventListener('input', changed);
-        fieldBox = UI.field(it.kind === 'day' ? '새 값(일)' : '날짜', n, { name: 'value', hint: '1부터 28까지. 29~31일은 없는 달이 있어 쓸 수 없습니다.' });
-        if (it.kind === 'endday') {
+        fieldBox = UI.field(isEnd ? '날짜' : '새 값(일)', n, { name: 'value', hint: '1부터 28까지. 29~31일은 없는 달이 있어 쓸 수 없습니다.' });
+        if (isEnd) {
           var seg = UI.segmented({ label: '마감', value: last ? 'last' : 'day', options: [{ value: 'last', label: '말일' }, { value: 'day', label: '날짜 정하기' }], onchange: function (v) { last = v === 'last'; fieldBox.style.display = last ? 'none' : ''; changed(); } });
           ed.node.appendChild(seg); fieldBox.style.display = last ? 'none' : '';
           ed.get = function () { return last ? 'last' : n.value; };
         } else { ed.get = function () { return n.value; }; }
         ed.node.appendChild(fieldBox);
       } else if (it.kind === 'text') {
-        var x = el('input', { type: 'text', value: it.value, maxlength: '120', 'aria-label': it.label });
+        var x = el('input', { type: 'text', value: it.value, maxlength: '20', 'aria-label': it.label });
         x.addEventListener('input', changed);
-        fieldBox = UI.field('새 값', x, { name: 'value', hint: '한 줄로 적어 주세요.' });
+        fieldBox = UI.field('새 값', x, { name: 'value', hint: '20자까지. 출석부 한 줄에 들어가는 길이입니다.' });
         ed.node.appendChild(fieldBox); ed.get = function () { return x.value; };
       } else if (it.kind === 'subset') {
         var on = {}; splitList(it.value).forEach(function (v) { on[v] = true; });
@@ -238,7 +250,7 @@
         var inputs = {};
         ed.node.appendChild(el('div', { class: 'muted', text: '유형을 더하거나 빼려면 "사전 특이사항 유형"에서 합니다. 여기서는 출석부 칸에 찍히는 짧은 이름만 바꿉니다.' }));
         types.forEach(function (tname) {
-          var inp = el('input', { type: 'text', class: 'set-pair-short', maxlength: '6', value: shorts[tname] || '', 'aria-label': tname + ' 짧은 이름' });
+          var inp = el('input', { type: 'text', class: 'set-pair-short', maxlength: '2', value: shorts[tname] || '', 'aria-label': tname + ' 짧은 이름' });
           inp.addEventListener('input', changed); inputs[tname] = inp;
           ed.node.appendChild(el('div', { class: 'set-line' }, [el('span', { class: 'set-name', text: tname }), inp]));
         });
@@ -253,15 +265,20 @@
         var addField = UI.field('새 항목', addInput, { name: 'add' });
         function drawRows() {
           clear(listBox);
-          rows.forEach(function (r) {
-            var off = r.st === 'removed';
-            listBox.appendChild(el('div', { class: 'set-line' }, [
+          rows.forEach(function (r, idx) {
+            var off = r.st === 'removed', why = r.st !== 'added' ? (it.locked || {})[r.name] : '';
+            var move = function (d) { var j = idx + d; if (j < 0 || j >= rows.length) return; var t = rows[idx]; rows[idx] = rows[j]; rows[j] = t; drawRows(); changed(); };
+            listBox.appendChild(el('div', { class: 'set-line set-wrap' }, [
               el('span', { class: 'set-name' + (off ? ' is-off' : ''), text: r.name }),
               off ? el('span', { class: 'set-tag' }, [UI.statusPill('mute', '빼는 중')]) : r.st === 'added' ? el('span', { class: 'set-tag' }, [UI.statusPill('mute', '새로 더함')]) : null,
-              el('button', { type: 'button', class: 'btn secondary', text: off ? '되살리기' : '빼기', 'aria-label': r.name + ' ' + (off ? '되살리기' : '빼기'), onclick: function () {
+              el('span', { class: 'set-btns' }, [
+              dis(el('button', { type: 'button', class: 'btn secondary set-move', text: '↑', 'aria-label': r.name + ' 위로', onclick: function () { move(-1); } }), idx === 0),
+              dis(el('button', { type: 'button', class: 'btn secondary set-move', text: '↓', 'aria-label': r.name + ' 아래로', onclick: function () { move(1); } }), idx === rows.length - 1),
+              dis(el('button', { type: 'button', class: 'btn secondary', text: off ? '되살리기' : '빼기', 'aria-label': r.name + ' ' + (off ? '되살리기' : '빼기'), onclick: function () {
                 if (r.st === 'added') rows.splice(rows.indexOf(r), 1); else r.st = off ? 'keep' : 'removed';
                 drawRows(); changed();
-              } })]));
+              } }), !!why && !off)])]));
+            if (why && !off) listBox.appendChild(el('div', { class: 'muted set-why', text: why + '.' }));
           });
         }
         function checkAdd() {
