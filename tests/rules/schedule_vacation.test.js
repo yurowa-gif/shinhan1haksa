@@ -79,7 +79,9 @@ const TERMS = [
   { id: 'S2', name: '2학기', type: '학기', start_date: '2027-08-16', end_date: '2027-12-24' },
   { id: 'V2', name: '겨울방학', type: '방학', start_date: '2027-12-25', end_date: '2028-02-28' },
 ];
-const gaps = (blocks, ymd, terms) => plain(ctx.vacationBlockGaps_(terms || TERMS, blocks, ymd));
+// 방학 블록은 그 방학의 것(term_id, 결정 113) — 표시가 없으면 여름방학(V1) 것으로 둔다
+const own = (blocks, id) => blocks.map((b) => (b.term_type === '방학' && !b.term_id ? Object.assign({}, b, { term_id: id || 'V1' }) : b));
+const gaps = (blocks, ymd, terms) => plain(ctx.vacationBlockGaps_(terms || TERMS, own(blocks), ymd));
 
 test('vacationBlockGaps_: 지금이거나 60일 안에 시작하는 방학마다 방학 블록이 없는 요일 유형(기본 넷 + 학기 블록에 있는 유형)', () => {
   const r = gaps(SEM.concat(VAC), '2027-06-01');
@@ -102,4 +104,26 @@ test('vacationBlockGaps_: 모두 있으면 빈 목록, 취소·잘못된 방학 
   const SHORT = [{ id: 'VS', name: '짧은 방학', type: '방학', start_date: '2027-07-19', end_date: '2027-07-21' }];   // 월~수
   assert.deepStrictEqual(gaps([], '2027-07-01', SHORT)[0].missing, [{ dayType: 'mon_thu', label: '월~목' }]);
   assert.deepStrictEqual(gaps([], '2027-07-01', [{ id: 'X', type: '방학', start_date: '', end_date: '' }]), [], '날짜 없는 행은 건너뜀');
+});
+
+test('결정 113: 여름방학 블록은 겨울방학에 쓰이지 않는다 — 겨울은 학기 블록을 빌려 쓰고 안내가 나온다', () => {
+  const blocks = SEM.concat(own(VAC));
+  const on = (ymd, termId) => plan(ymd, { termId, blocks });
+  assert.deepStrictEqual([on('2027-07-26', 'V1').start, keys(on('2027-07-26', 'V1'))[0]], ['09:00', '09:00-12:00'], '여름은 여름 것');
+  assert.deepStrictEqual([on('2028-01-03', 'V2').start, keys(on('2028-01-03', 'V2'))[0]], ['18:30', '18:00-20:00'], '겨울은 학기 것을 빌림');
+  assert.deepStrictEqual(gaps(blocks, '2027-12-01').map((g) => [g.termId, g.missing[0].dayType]), [['V2', 'mon_thu']], '여름을 다 넣었어도 겨울 안내가 나온다');
+  const both = blocks.concat(own([blk('방학', 'mon_thu', 1, '10:00', '12:00')], 'V2'));
+  assert.deepStrictEqual(keys(plan('2028-01-03', { termId: 'V2', blocks: both })), ['10:00-12:00']);
+  assert.deepStrictEqual(keys(plan('2027-07-26', { termId: 'V1', blocks: both })), ['09:00-12:00', '13:00-17:00', '19:00-21:30'], '겨울을 넣어도 지난 여름은 그대로(순서 번호가 같아도 섞이지 않는다)');
+});
+
+test('resolveDayPlan_을 부르는 곳은 모두 그 날짜의 기간(calTermOn_ 또는 termId)을 넘긴다 — 빠지면 방학 블록을 못 찾는다', () => {
+  const dir = path.join(__dirname, '..', '..', 'src');
+  const files = ['features', 'rules'].flatMap((d) => fs.readdirSync(path.join(dir, d)).map((f) => path.join(dir, d, f)));
+  let n = 0;
+  files.forEach((f) => fs.readFileSync(f, 'utf8').split('\n').forEach((l, i, all) => {
+    if (!/= resolveDayPlan_\(|return resolveDayPlan_\(/.test(l)) return;
+    n++; assert.ok(/calTermOn_\(|termId: |\}, on\)/.test(l + all[i + 1]), path.basename(f) + ':' + (i + 1) + ' ' + l.trim());
+  }));
+  assert.ok(n >= 9, '찾은 곳 ' + n);
 });

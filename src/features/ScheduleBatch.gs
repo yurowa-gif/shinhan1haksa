@@ -75,15 +75,15 @@ function calBatchPlan_(raw, ctx) {
   var change = [], closed = [], same = [], sample = [], tokens = [], noBlocks = {}, badTime = [];
   dates.forEach(function (d) {
     var ds = pickDaySchedule_(ctx.daySchedules, d);
-    var termType = calTermTypeOn_(ctx.terms, d);
+    var on = calTermOn_(ctx.terms, d), planOf = function (row) { return resolveDayPlan_(d, Object.assign({ daySchedule: row, blocks: ctx.blocks, defaults: ctx.defaults }, on)); };
     tokens.push(d + '#' + calRowsToken_(calDayRows_(ctx.daySchedules, d)));
-    var before = resolveDayPlan_(d, { termType: termType, daySchedule: ds, blocks: ctx.blocks, defaults: ctx.defaults });
+    var before = planOf(ds);
     if (!before.operating) { closed.push(d); return; }
     var rec = calBatchMerge_(d, input, ds);
     if (calBatchSame_(rec, ds)) { same.push(d); return; }
-    var after = resolveDayPlan_(d, { termType: termType, daySchedule: rec, blocks: ctx.blocks, defaults: ctx.defaults });
+    var after = planOf(rec);
     if (after.start && after.end && hmToMin_(after.start) >= hmToMin_(after.end)) { badTime.push(d); return; }
-    if (!after.blocks.length) { noBlocks[after.dayType + '|' + termType] = true; return; }
+    if (!after.blocks.length) { noBlocks[after.dayType + '|' + on.termType] = true; return; }
     change.push({ date: d, rec: rec, old: ds });
     if (sample.length < CAL_BATCH_SAMPLE) sample.push({ date: d, weekdayKo: ymdWeekdayKo_(d), before: calBatchShow_(before), after: calBatchShow_(after) });
   });

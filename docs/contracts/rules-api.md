@@ -61,7 +61,7 @@ function baseDayType_(ymd)                  // 'mon_thu'|'fri'|'sat'|'sun'
 function schedOperatingValue_(v)            // day_schedules.operating 값 → boolean(R1 추가)
 function pickDaySchedule_(rows, ymd)        // 취소 제외, updated_at 최신 1행 또는 null
 function validateBlocks_(blocks)            // [{index, message}]
-/** src = {termType:'학기'|'방학', daySchedule:row|null, blocks:rows[], defaults:{mon_thu:{start,end}, fri, sat, sun}}
+/** src = {termType:'학기'|'방학', termId:그 날짜의 운영 기간 id(결정 113, 부르는 쪽은 calTermOn_으로 둘을 함께 만든다), daySchedule:row|null, blocks:rows[], defaults:{mon_thu:{start,end}, fri, sat, sun}}
  *  → {date, operating, dayType, start, end, blocks:[{seq,start,end,label,key:'HH:mm-HH:mm'}], memo, warnings:[]} */
 function resolveDayPlan_(ymd, src)
 function vacationBlockGaps_(terms, blocks, ymd)   // (R36, 결정 112) → [{termId, name, start_date, end_date, missing:[{dayType, label}]}]
@@ -266,6 +266,7 @@ function userClass_(v)                         // 담임 반 '1 - 03' → '1-3',
   - ASSUMPTION: `termType === '방학'`인데 그 요일 유형의 방학 블록(취소 제외)이 없으면 같은 요일 유형의 학기 블록을 쓴다. 방학 행이 있었는데 모두 잘못된 행이라 학기 블록을 쓴 경우에만 경고한다.
   - 운영 안 하는 날: `operating:false`, `blocks:[]`, `memo`는 그대로, 시작·종료 경고는 내지 않는다.
   - **결정 112(R36):** `termType === '방학'`이고 그 요일 유형(휴일·특별 유형 포함)의 쓸 수 있는 방학 블록이 있으면 `defaults`(학기 값)를 건너뛴다 — `start`·`end` = 날짜별 일정 값 → 방학 블록의 처음 시작·가장 늦은 끝, `'기본 자습 시각이 없어…'` 경고 없음. 날짜별 일정의 시각은 지금처럼 가장 앞선다(종료를 당기면 그 뒤 블록이 빠짐). 방학 블록이 없어 학기 블록을 빌려 쓰는 날은 지금 그대로 `defaults`. 학기 날짜와 방학 블록이 없는 방학 날짜의 결과는 바뀌지 않는다(`tests/rules/fixtures/day_plan_golden.txt` 810가지 고정).
+  - **방학 블록은 방학마다 따로(결정 113):** `termType '방학'`이면 `blocks.term_id`가 `src.termId`와 같은 행만 쓴다. 다른 방학의 블록은 없는 것으로 보고 학기 블록을 빌린다. 학기 블록은 `term_id`를 보지 않는다
   - `vacationBlockGaps_(terms, blocks, ymd)`: ymd에 진행 중이거나 60일 안에 시작하는 방학(`type '방학'`)마다 쓸 수 있는 방학 블록이 없는 요일 유형(그 날은 학기 블록·학기 시각을 빌려 씀). 살펴보는 유형 = 그 방학 날짜에 실제로 있는 기본 유형 + 학기 블록(취소 제외)에 있는 다른 유형(`holiday`·`exam` 등). ASSUMPTION: 다른 유형은 학기 블록이 있을 때만 알린다. 빠진 유형이 있는 방학만, 시작 순. 코딩B 관리자 안내용.
   - 잘못된 블록 행·시각은 건너뛰고 `warnings`에 적는다(출석부 생성이 멈추지 않게). 잘못된 날짜(`ymd`)만 Error. 운영하는 날인데 `blocks`가 비면 `'블록이 없습니다'` 경고가 있다 — C7은 이때 렌더러를 부르지 말고 경고를 보여 준다.
   - `label` = 블록 행의 `label`, 비어 있으면 정각은 분을 뺀 두 자리 표기(`'18–20'`, `'09–12'`, `'14–15:30'`, 줄표 `–`).

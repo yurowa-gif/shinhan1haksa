@@ -56,8 +56,7 @@ function sheetTermOn_(terms, ymd) {
  */
 function sheetBuildModel_(src) {
   var date = src.date;
-  var termType = calTermTypeOn_(src.terms, date);
-  var plan = resolveDayPlan_(date, { termType: termType, daySchedule: pickDaySchedule_(src.daySchedules, date), blocks: src.blocks, defaults: src.defaults });
+  var plan = resolveDayPlan_(date, Object.assign(calTermOn_(src.terms, date), { daySchedule: pickDaySchedule_(src.daySchedules, date), blocks: src.blocks, defaults: src.defaults }));
   var st = src.settings;
   var model = {
     date: date, weekdayKo: ymdWeekdayKo_(date), dayType: plan.dayType, operating: plan.operating, title: st.title,

@@ -22,11 +22,11 @@ test('calDefaults_: 설정이 없으면 PRD 3.3 기본값, 있으면 설정값(�
   assert.strictEqual(d.fri.start, '18:00'); assert.strictEqual(d.mon_thu.end, '23:30'); assert.strictEqual(d.fri.end, '23:00');
 });
 
-test('calTermTypeOn_: 방학 기간 안이면 방학, 기간 밖은 학기(가정), 겹치면 나중에 시작한 기간', () => {
-  assert.strictEqual(ctx.calTermTypeOn_(terms, '2027-03-03'), '학기');
-  assert.strictEqual(ctx.calTermTypeOn_(terms, '2027-07-20'), '방학');
-  assert.strictEqual(ctx.calTermTypeOn_(terms, '2030-01-01'), '학기');
-  assert.strictEqual(ctx.calTermTypeOn_(terms.concat([{ start_date: '2027-03-03', end_date: '2027-12-31', type: '방학' }]), '2027-03-03'), '방학');
+test('calTermOn_: 방학 기간 안이면 방학, 기간 밖은 학기(가정), 겹치면 나중에 시작한 기간', () => {
+  assert.strictEqual(ctx.calTermOn_(terms, '2027-03-03').termType, '학기');
+  assert.deepStrictEqual(plain(ctx.calTermOn_(terms, '2027-07-20')), { termType: '방학', termId: 't2' });
+  assert.deepStrictEqual(plain(ctx.calTermOn_(terms, '2030-01-01')), { termType: '학기', termId: '' });
+  assert.strictEqual(ctx.calTermOn_(terms.concat([{ start_date: '2027-03-03', end_date: '2027-12-31', type: '방학' }]), '2027-03-03').termType, '방학');
 });
 
 test('월 달력: 2027-03 평일·금·토·일 요일 유형과 블록 수 3/3/3/4, 시각은 기본값', () => {
@@ -172,7 +172,7 @@ function makeServer(email, roles, seed) {
   const c = loadGs(FILES, {
     Session: { getActiveUser: () => ({ getEmail: () => email }) },
     readAll_: (n) => (n === 'users' ? users : (db[n] || []).map((r) => Object.assign({}, r))),
-    findById_: () => null, today_: () => '2027-03-03', invalidate_: () => {},
+    findById_: (n, id) => (db[n] || []).find((r) => r.id === id) || null, today_: () => '2027-03-03', invalidate_: () => {},
     logDenied_: (who, action) => denied.push(action),
     withLock_: (fn) => { depth++; try { return fn(); } finally { depth--; } },
     appendRecord_: (sheet, rec, who) => { assert.ok(depth > 0, '쓰기는 락 안에서'); const r = Object.assign({ id: 'n' + (++uid), updated_at: '2027-03-03T10:00:00' }, rec); db[sheet].push(r); writes.push('+' + sheet); return r; },
@@ -257,7 +257,7 @@ test('saveBlocks: 나쁜 입력(겹침·잘못된 유형)은 쓰지 않는다 / 
   assert.strictEqual(bad.ok, false); assert.deepStrictEqual(s.writes, []);
   assert.throws(() => s.c.saveBlocks('여름', 'mon_thu', []), /학기 또는 방학/);
   assert.throws(() => s.c.saveBlocks('학기', 'Mon Thu!', []), /요일 유형/);
-  assert.deepStrictEqual(plain(s.c.saveBlocks('방학', 'mon_thu', [{ start: '09:00', end: '12:00' }, { start: '14:00', end: '17:00' }], btok(s, '방학', 'mon_thu'))),
+  assert.deepStrictEqual(plain(s.c.saveBlocks('t2', 'mon_thu', [{ start: '09:00', end: '12:00' }, { start: '14:00', end: '17:00' }], btok(s, 't2', 'mon_thu'))),
     { ok: true, kept: 0, cancelled: 0, created: 2 });
   const d = plain(s.c.getScheduleData('2027-07')).days.find((x) => x.date === '2027-07-21');
   assert.deepStrictEqual(d.blockLabels, ['09–12', '14–17'], '방학 날은 방학 블록');

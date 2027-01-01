@@ -33,7 +33,7 @@ const PLAN5 = {
   // cancel_reason은 2단계 승인 추가(결정 41)
   status_changes: ['student_id', 'item', 'value', 'requested_at', 'effective_date', 'effective_date_auto', 'reason', 'doc_submitted', 'linked_change_id', 'source', 'status', 'memo', 'cancel_reason'],
   day_schedules: ['date', 'operating', 'start', 'end', 'day_type', 'memo', 'status'],
-  blocks: ['term_type', 'day_type', 'seq', 'start', 'end', 'label', 'status'],
+  blocks: ['term_type', 'term_id', 'day_type', 'seq', 'start', 'end', 'label', 'status'],
   fixed_schedules: ['student_id', 'month', 'weekday', 'blocks', 'code', 'submitted_at', 'parent_agreed_at', 'teacher_confirmed_at', 'status'],
   spaces: ['name', 'gender', 'rows', 'cols', 'sort_order', 'status', 'memo'],
   seats: ['space_id', 'row', 'col', 'label', 'kind', 'status'],

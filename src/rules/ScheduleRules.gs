@@ -61,7 +61,7 @@ function schedOperatingValue_(v) {
 /**
  * 블록 행 검사. 반환 [{index, message}](index = 입력 배열 위치, 문제 없으면 빈 배열).
  * '취소' 행은 건너뛴다. term_type은 '학기'·'방학', day_type은 빈칸이 아니어야 한다.
- * (term_type, day_type)이 같은 행끼리 순서 번호 중복·시간 겹침·순서와 시각 순서 불일치를 본다.
+ * (term_type, term_id, day_type)이 같은 행끼리 순서 번호 중복·시간 겹침·순서와 시각 순서 불일치를 본다.
  * 끝이 앞 블록의 시작과 같은 것(20:00–22:00 다음 22:00–24:00)은 겹침이 아니다.
  * 시각은 hmNorm_으로 읽는다('9:00'·'21:30:00'도 통과).
  */
@@ -92,7 +92,7 @@ function validateBlocks_(blocks) {
       errors.push({ index: i, message: '시작이 끝보다 늦거나 같습니다(' + start + '–' + end + '). 시각을 고쳐 주세요.' });
       timeOk = false;
     }
-    var key = termType + '|' + dayType;
+    var key = termType + '|' + ruleStr_(b.term_id) + '|' + dayType;
     (groups[key] = groups[key] || []).push({ index: i, seq: seq, seqOk: seqOk, start: start, end: end, timeOk: timeOk });
   });
 
@@ -138,7 +138,7 @@ function schedBlockLabel_(start, end) {
 
 /**
  * 하루 일정 결정.
- * src = {termType:'학기'|'방학', daySchedule:row|null, blocks:rows[],
+ * src = {termType:'학기'|'방학', termId:그 날짜의 운영 기간 id(방학이면 꼭, 결정 113: 그 방학의 블록만 쓴다), daySchedule:row|null, blocks:rows[],
  *        defaults:{mon_thu:{start,end}, fri:{…}, sat:{…}, sun:{…}}}
  * → {date, operating, dayType, start, end, blocks:[{seq,start,end,label,key}], memo, warnings:[]}
  *
@@ -175,7 +175,7 @@ function resolveDayPlan_(ymd, src) {
   var termType = ruleStr_(src.termType) || '학기';
 
   var w0 = warnings.length;
-  var rows = schedBlocksFor_(src.blocks, termType, dayType, warnings);
+  var rows = schedBlocksFor_(src.blocks, termType, dayType, warnings, src.termId);
   // 결정 112(R36): 방학 블록이 따로 있으면 하루 시작·종료도 그 블록에서(학기 기본값을 쓰지 않는다). 날짜별 일정의 시각은 그대로 앞선다
   var vacOwn = termType === '방학' && rows.length > 0;
   if (!rows.length && termType === '방학') {
@@ -238,11 +238,12 @@ function schedPickHm_(v, what, isStart, warnings) {
 }
 
 /** 그 기간 유형·요일 유형의 쓸 수 있는 블록 행(시작 순). 잘못된 행은 warnings에 적고 뺀다. */
-function schedBlocksFor_(rows, termType, dayType, warnings) {
+function schedBlocksFor_(rows, termType, dayType, warnings, termId) {
   var bySeq = {};
   (rows || []).forEach(function (r) {
     if (!r || schedIsCancelled_(r)) return;
     if (ruleStr_(r.term_type) !== termType || ruleStr_(r.day_type) !== dayType) return;
+    if (termType === '방학' && ruleStr_(r.term_id) !== ruleStr_(termId)) return;   // 결정 113: 다른 방학의 블록은 쓰지 않는다
     var seq = ruleStr_(r.seq);
     var start = hmNorm_(r.start), end = hmNorm_(r.end);
     if (!/^[1-9]\d*$/.test(seq) || !start || start === '24:00' || !end || hmToMin_(start) >= hmToMin_(end)) {
@@ -290,7 +291,7 @@ function vacationBlockGaps_(terms, blocks, ymd) {
       var s = ruleStr_(t.start_date), e = ruleStr_(t.end_date), present = [];
       for (var x = s, i = 0; x <= e && i < 7; x = ymdAddDays_(x, 1), i++) { var bt = baseDayType_(x); if (present.indexOf(bt) < 0) present.push(bt); }
       var want = BASE.filter(function (b) { return present.indexOf(b) >= 0; }).concat(others);
-      var missing = want.filter(function (dt) { return !schedBlocksFor_(blocks, '방학', dt, sink).length; })
+      var missing = want.filter(function (dt) { return !schedBlocksFor_(blocks, '방학', dt, sink, t.id).length; })
         .map(function (dt) { return { dayType: dt, label: schedDayTypeKo_(dt) }; });
       return { termId: ruleStr_(t.id), name: ruleStr_(t.name), start_date: s, end_date: e, missing: missing };
     }).filter(function (g) { return g.missing.length; });

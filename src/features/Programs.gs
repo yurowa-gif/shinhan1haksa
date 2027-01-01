@@ -109,8 +109,8 @@ function getProgramContext(date) {
   var term = termOnDate_(ymd, d.terms) || getCurrentTerm_();
   if (!term) throw new Error('운영 기간이 없습니다. 관리자 선생님께 운영 기간을 만들어 달라고 요청해 주세요.');
   var out = { today: today, date: ymd, canEdit: canEdit, term: { id: term.id, name: term.name, start_date: term.start_date, end_date: term.end_date, ended: term.end_date < today }, students: [], blocks: [], operating: true };
-  var plan = resolveDayPlan_(ymd, { termType: calTermTypeOn_(d.terms, ymd), daySchedule: pickDaySchedule_(readAll_('day_schedules'), ymd),
-    blocks: readAll_('blocks'), defaults: calDefaults_(readAll_('settings', 'config')) });
+  var plan = resolveDayPlan_(ymd, Object.assign(calTermOn_(d.terms, ymd), { daySchedule: pickDaySchedule_(readAll_('day_schedules'), ymd),
+    blocks: readAll_('blocks'), defaults: calDefaults_(readAll_('settings', 'config')) }));
   out.operating = plan.operating;
   out.blocks = plan.blocks.map(function (b) { return { seq: b.seq, start: b.start, end: b.end, label: b.label }; });
   if (canEdit) {

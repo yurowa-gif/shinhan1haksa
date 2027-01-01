@@ -613,8 +613,8 @@ function foodCountsModel_(ymd, src) {
   var prev = terms.filter(function (t) { return t.end_date && t.end_date < term.start_date; }).sort(function (a, b) { return a.start_date < b.start_date ? 1 : -1; })[0];
   out.hasLunch = term.type === '방학';   // 방학 기간만 중식 열(결정 73). 렌더러는 이 값과 counts 줄의 lunch를 쓴다
   out.counts = mealCountsOn_(students, enr, changes, term.id, ymd, prev ? prev.id : '', out.hasLunch ? term : undefined, { cutoff: foodLunchOpts_(ymd, terms).cutoff });
-  out.operating = resolveDayPlan_(ymd, { termType: calTermTypeOn_(terms, ymd), daySchedule: pickDaySchedule_(readAll_('day_schedules'), ymd),
-    blocks: readAll_('blocks'), defaults: calDefaults_(readAll_('settings', 'config')) }).operating;
+  out.operating = resolveDayPlan_(ymd, Object.assign(calTermOn_(terms, ymd), { daySchedule: pickDaySchedule_(readAll_('day_schedules'), ymd),
+    blocks: readAll_('blocks'), defaults: calDefaults_(readAll_('settings', 'config')) })).operating;
   return out;
 }
 

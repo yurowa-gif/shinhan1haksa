@@ -92,6 +92,7 @@ Apps Script는 같은 전역 이름을 경고 없이 덮는다. 새 전역 이�
 | day_schedules | operating | `TRUE` · `FALSE` |
 | day_schedules, blocks, spaces, seats | status | `유효` · `취소` |
 | blocks | term_type | `학기` · `방학` |
+| blocks | term_id | `방학` 블록은 그 방학의 `terms.id`(방학마다 따로, 결정 113) · `학기` 블록은 빈칸(모든 학기 공통). 방학 블록인데 빈칸이면 어느 방학에도 쓰이지 않는다 |
 | blocks, day_schedules | day_type | `mon_thu` · `fri` · `sat` · `sun` · `holiday`(휴일: 공휴일·재량휴업일, 09:00~21:50, 결정 72) (특별 코드는 관리자가 추가) |
 | spaces | gender | `남` · `여` · `혼성` |
 | seats | kind | `좌석` · `기둥` · `비상문` · `창문` |

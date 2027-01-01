@@ -240,10 +240,10 @@ function getDayBlocks(date) {
   var ymd = String(date || '').trim();
   if (!ymdIsValid_(ymd)) throw new Error('날짜를 골라 주세요.');
   var terms = readAll_('terms');
-  var plan = resolveDayPlan_(ymd, {
-    termType: calTermTypeOn_(terms, ymd), daySchedule: pickDaySchedule_(readAll_('day_schedules'), ymd),
+  var plan = resolveDayPlan_(ymd, Object.assign(calTermOn_(terms, ymd), {
+    daySchedule: pickDaySchedule_(readAll_('day_schedules'), ymd),
     blocks: readAll_('blocks'), defaults: calDefaults_(readAll_('settings', 'config'))
-  });
+  }));
   return { date: ymd, operating: plan.operating, memo: plan.memo, warnings: plan.warnings,
     blocks: plan.blocks.map(function (b) { return { seq: b.seq, start: b.start, end: b.end, label: b.label }; }) };
 }
