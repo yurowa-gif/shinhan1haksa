@@ -123,7 +123,7 @@ function resLoad_(user, from, to, opts) {
   };
   ctx.plans = {};
   r.dates.forEach(function (d) {
-    ctx.plans[d] = resolveDayPlan_(d, { termType: calTermTypeOn_(terms, d), daySchedule: pickDaySchedule_(ctx.daySchedules, d), blocks: ctx.blocks, defaults: ctx.defaults });
+    ctx.plans[d] = resolveDayPlan_(d, Object.assign(calTermOn_(terms, d), { daySchedule: pickDaySchedule_(ctx.daySchedules, d), blocks: ctx.blocks, defaults: ctx.defaults }));
   });
   if (!opts.noFixed) ctx.fixed = readAll_('fixed_schedules');
   return ctx;

@@ -20,8 +20,8 @@
 <script>
   /** 자습 일정·블록 화면(C4): 달력 목록 + 날짜 수정 + 요일 유형별 블록 편집. */
   function renderScreen(root) {
-    var P = window.SCREEN_PARAMS || {};   // 방학 블록 안내 링크: ?term=방학&daytype=sun (서버가 허용 값만 넘긴다)
-    var state = { data: null, month: '', day: null, blkTerm: P.term === '방학' ? '방학' : '학기', blkDay: P.daytype || '' };
+    var P = window.SCREEN_PARAMS || {};   // 방학 블록 안내 링크: ?term=<방학 id>&daytype=sun (서버가 허용 값만 넘긴다)
+    var state = { data: null, month: '', day: null, blkTerm: P.term || '학기', blkDay: P.daytype || '' };
     var vacBox = el('div');   // 방학 블록 안내(결정 112): 달력 위에 한 번만 그린다
     var calBox = el('div', { class: 'card' });
     var dayBox = el('div', { class: 'card' });
@@ -65,10 +65,10 @@
       gaps.forEach(function (g) {
         vacBox.appendChild(el('div', { class: 'cal-warn', style: 'word-break:keep-all' }, [el('div', { text: g.text }),
           el('button', { type: 'button', class: 'btn secondary', style: 'margin-top:8px', text: g.missing[0].label + ' 방학 시간 넣기', onclick: function () {
-            state.blkTerm = '방학'; state.blkDay = g.missing[0].dayType; drawBlocks(); blkBox.style.scrollMarginTop = '88px'; blkBox.scrollIntoView();
+            state.blkTerm = g.termId; state.blkDay = g.missing[0].dayType; drawBlocks(); blkBox.style.scrollMarginTop = '88px'; blkBox.scrollIntoView();
           } })]));
       });
-      if (gaps.length) vacBox.appendChild(el('div', { class: 'muted', style: 'word-break:keep-all;margin-bottom:8px', text: '방학에 아예 자습을 하지 않는 요일은 아래 "기간 일괄 설정"에서 \'운영 안 함\'으로 넣어 주세요. 그러면 이 안내에서 빠집니다.' }));
+      if (gaps.length) vacBox.appendChild(el('div', { class: 'muted', style: 'word-break:keep-all;margin-bottom:8px', text: '방학에 자습이 없는 날은 아래 "날짜별 일정"에서 그날을 눌러 \'운영 안 함\'으로 바꿔 주세요. 그 요일을 모두 바꾸면 이 안내에서 빠집니다.' }));
     }
 
     function drawCal() {
@@ -111,8 +111,8 @@
       if (!state.data.canEdit) { dayBox.appendChild(el('div', { class: 'muted', text: '일정 수정은 관리자 선생님만 할 수 있습니다.' })); return; }
 
       var operating = el('select', {}, [el('option', { value: 'TRUE', text: '운영' }), el('option', { value: 'FALSE', text: '운영 안 함' })]);
-      var start = el('input', { type: 'text', inputmode: 'numeric', placeholder: '비우면 기본 ' + (state.data.defaults[d.dayType] ? state.data.defaults[d.dayType].start : '') });
-      var end = el('input', { type: 'text', inputmode: 'numeric', placeholder: '비우면 기본 ' + (state.data.defaults[d.dayType] ? state.data.defaults[d.dayType].end : '') });
+      var start = el('input', { type: 'text', inputmode: 'numeric', placeholder: '비우면 기본 ' + (d.baseStart || '') });
+      var end = el('input', { type: 'text', inputmode: 'numeric', placeholder: '비우면 기본 ' + (d.baseEnd || '') });
       var dayType = el('select', {}, [el('option', { value: '', text: '자동(요일에 따라)' })].concat(
         state.data.dayTypes.map(function (t) { return el('option', { value: t, text: dtName(t) }); })));
       var memo = el('input', { type: 'text', maxlength: '100', placeholder: '메모(선택)' });
@@ -215,17 +215,18 @@
     function drawBlocks(note) {
       clear(blkBox);
       blkBox.appendChild(el('h2', { text: '요일 유형별 출석 블록' }));
-      blkBox.appendChild(el('div', { class: 'muted', text: '출석부 칸의 시간대입니다. 방학 블록이 없으면 학기 블록을 같이 씁니다.' }));
-      var term = el('select', {}, [el('option', { value: '학기', text: '학기' }), el('option', { value: '방학', text: '방학' })]);
+      blkBox.appendChild(el('div', { class: 'muted', text: '출석부 칸의 시간대입니다. 방학마다 따로 넣습니다. 방학 블록이 없으면 학기 블록을 같이 씁니다.' }));
+      var term = el('select', {}, [el('option', { value: '학기', text: '학기(1·2학기 공통)' })].concat(state.data.vacations.map(function (v) { return el('option', { value: v.id, text: v.name }); })));
       var dtype = el('select', {}, state.data.dayTypes.map(function (t) { return el('option', { value: t, text: dtName(t) }); }));
+      if (!state.data.vacations.some(function (v) { return v.id === state.blkTerm; })) state.blkTerm = '학기';   // 끝났거나 없는 방학 링크
       term.value = state.blkTerm;
-      if (state.blkTerm === '방학' && !state.blkDay) {   // 링크에 요일이 없으면 방학 블록이 비어 있는 첫 요일로 연다(안내에 나온 요일을 먼저)
-        var gapDays = ((state.data.vacationGaps || [])[0] || { missing: [] }).missing.map(function (m) { return m.dayType; });
-        var empty = state.data.dayTypes.filter(function (t) { return !(state.data.blockGroups['방학|' + t] || []).length; });
+      if (state.blkTerm !== '학기' && !state.blkDay) {   // 링크에 요일이 없으면 방학 블록이 비어 있는 첫 요일로 연다(안내에 나온 요일을 먼저)
+        var gapDays = ((state.data.vacationGaps || []).filter(function (g) { return g.termId === state.blkTerm; })[0] || { missing: [] }).missing.map(function (m) { return m.dayType; });
+        var empty = state.data.dayTypes.filter(function (t) { return !(state.data.blockGroups[state.blkTerm + '|' + t] || []).length; });
         state.blkDay = gapDays[0] || empty[0] || '';
       }
       if (state.blkDay && state.data.dayTypes.indexOf(state.blkDay) >= 0) dtype.value = state.blkDay;
-      blkBox.appendChild(el('div', { style: 'margin-top:12px' }, [localField('기간 유형', term, 'term'), localField('요일 유형', dtype, 'dtype')]));
+      blkBox.appendChild(el('div', { style: 'margin-top:12px' }, [localField('운영 기간', term, 'term'), localField('요일 유형', dtype, 'dtype')]));
       var rowsBox = el('div'); var msg = el('div');
       blkBox.appendChild(rowsBox); blkBox.appendChild(msg);
       var rows = [];
@@ -242,7 +243,7 @@
         clear(rowsBox);
         if (rows.length && !(state.data.blockGroups[term.value + '|' + dtype.value] || []).length) rowsBox.appendChild(el('div', { class: 'cal-warn', text: '아직 저장되지 않은 제안 틀입니다. 맞으면 [블록 저장]을 눌러야 적용됩니다.' }));
         if (!rows.length) {
-          if (term.value === '방학') {   // 방학은 학기와 다르다(결정 112): 미리 채우지 않는다. 눌렀을 때만 학기 시간을 제안 틀로 불러온다(저장해야 생김)
+          if (term.value !== '학기') {   // 방학은 학기와 다르다(결정 112): 미리 채우지 않는다. 눌렀을 때만 학기 시간을 제안 틀로 불러온다(저장해야 생김)
             rowsBox.appendChild(el('div', { class: 'muted', style: 'word-break:keep-all', text: '아직 넣지 않음 — 지금은 학기 블록을 빌려 씁니다.' }));
             if (state.data.canEdit) rowsBox.appendChild(el('button', { type: 'button', class: 'btn secondary', style: 'margin-top:8px', text: '학기 시간 불러와서 고치기', onclick: function () {
               var key = '학기|' + dtype.value, g = state.data.blockGroups[key] || (state.data.suggestedBlocks || {})[key] || [];
@@ -262,12 +263,15 @@
           ]));
         });
       }
-      term.addEventListener('change', fill); dtype.addEventListener('change', fill);
+      var okBox = el('div');   // '저장했습니다.'는 방금 저장한 칸의 말이다: 다른 기간·요일을 고르면 지운다(그쪽도 저장된 것처럼 보이지 않게)
+      var pick = function () { clear(okBox); clear(msg); fill(); };
+      term.addEventListener('change', pick); dtype.addEventListener('change', pick);
       var add = el('button', { type: 'button', class: 'btn secondary', text: '블록 추가', onclick: function () { rows.push({ start: '', end: '' }); redraw(); } });
       var save = el('button', { type: 'button', class: 'btn', text: '블록 저장' });
       blkBox.appendChild(el('div', { class: 'cal-actions' }, state.data.canEdit ? [add, save] : []));
       if (!state.data.canEdit) blkBox.appendChild(el('div', { class: 'muted', text: '블록 수정은 관리자 선생님만 할 수 있습니다.' }));
-      if (note) blkBox.appendChild(el('div', { class: 'cal-ok', text: note }));
+      blkBox.appendChild(okBox);
+      if (note) okBox.appendChild(el('div', { class: 'cal-ok', text: note }));
       save.addEventListener('click', function () {
         save.disabled = true; clear(msg);
         call('saveBlocks', term.value, dtype.value, rows, (state.data.blockTokens || {})[term.value + '|' + dtype.value] || '').then(function (r) {

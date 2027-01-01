@@ -61,7 +61,8 @@ var SCHEMA = {
     // 날짜별 자습 일정. operating: TRUE/FALSE, status: 유효·취소
     day_schedules: ['date', 'operating', 'start', 'end', 'day_type', 'memo', 'status'],
     // 요일 유형별 출석 블록. term_type: 학기·방학, day_type: mon_thu·fri·sat·sun·특별 코드, status: 유효·취소
-    blocks: ['term_type', 'day_type', 'seq', 'start', 'end', 'label', 'status'],
+    // term_id(결정 113): 방학 블록이 어느 방학 것인지(terms.id). 학기 블록은 빈칸 = 모든 학기 공통
+    blocks: ['term_type', 'term_id', 'day_type', 'seq', 'start', 'end', 'label', 'status'],
     // 학생 월별 고정 일정('학' 학원·'가' 가정). blocks: 'ALL' 또는 'HH:mm-HH:mm;…'
     fixed_schedules: ['student_id', 'month', 'weekday', 'blocks', 'code', 'submitted_at', 'parent_agreed_at',
       'teacher_confirmed_at', 'status'],

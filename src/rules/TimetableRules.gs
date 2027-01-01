@@ -270,21 +270,21 @@ function ttMonthSlots_(month, ctx) {
   var mo = ruleStr_(month);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mo)) throw new Error('month는 yyyy-MM이어야 합니다: ' + month);
   var c = ctx || {}, fb = ruleStr_(c.fallbackType) || '학기';
-  var typeOn = function (d) {
+  var termOn = function (d) {
     var hit = null;
     (c.terms || []).forEach(function (t) {
       var s = ruleStr_(t && t.start_date), e = ruleStr_(t && t.end_date);
       if (!s || !e || d < s || d > e) return;
       if (!hit || s >= ruleStr_(hit.start_date)) hit = t;
     });
-    return hit ? ruleStr_(hit.type) || fb : fb;
+    return { type: hit ? ruleStr_(hit.type) || fb : fb, id: hit ? hit.id : '' };
   };
   var keyOf = function (blocks) { return blocks.map(function (b) { return b.start + '-' + b.end; }).join(','); };
   var dim = ymdDaysInMonth_(Number(mo.slice(0, 4)), Number(mo.slice(5, 7)));
-  var slots = {}, rep = {}, firstType = typeOn(mo + '-01'), changeDate = '', differs = false;
+  var slots = {}, rep = {}, firstType = termOn(mo + '-01').type, changeDate = '', differs = false;
   for (var i = 1; i <= dim; i++) {
-    var d = mo + '-' + ymdPad2_(i), w = ymdWeekdayKo_(d), tt = typeOn(d);
-    var blocks = resolveDayPlan_(d, { termType: tt, blocks: c.blocks, defaults: c.defaults }).blocks
+    var d = mo + '-' + ymdPad2_(i), w = ymdWeekdayKo_(d), tm = termOn(d), tt = tm.type;
+    var blocks = resolveDayPlan_(d, { termType: tt, termId: tm.id, blocks: c.blocks, defaults: c.defaults }).blocks
       .map(function (b) { return { seq: b.seq, start: b.start, end: b.end }; });
     if (!(w in rep)) { rep[w] = keyOf(blocks); slots[w] = blocks; } // 빈 목록('')도 그 요일의 기준
     if (tt !== firstType && !changeDate) changeDate = d;

@@ -23,14 +23,14 @@ var CAL_DAY_TYPE_KO = { mon_thu: '월~목', fri: '금', sat: '토', sun: '일', 
 var CAL_DAY_TYPE_RE = /^[a-z0-9_]{1,20}$/;
 var CAL_MEMO_MAX = 100;
 
-/** 그 날짜가 속한 운영 기간의 유형('학기'|'방학'). 겹치면 나중에 시작한 기간, 없으면 '학기'(가정). */
-function calTermTypeOn_(terms, ymd) {
+/** 그 날짜의 운영 기간 → resolveDayPlan_의 {termType:'학기'|'방학', termId}. 겹치면 나중에 시작한 기간, 없으면 '학기'(가정). */
+function calTermOn_(terms, ymd) {
   var hit = null;
   (terms || []).forEach(function (t) {
     if (!t.start_date || !t.end_date || ymd < t.start_date || ymd > t.end_date) return;
     if (!hit || t.start_date >= hit.start_date) hit = t;
   });
-  return hit && hit.type === '방학' ? '방학' : '학기';
+  return { termType: hit && hit.type === '방학' ? '방학' : '학기', termId: hit ? String(hit.id) : '' };
 }
 
 /** settings 행 → resolveDayPlan_의 defaults. 빈 키는 PRD 3.3 기본값. */
@@ -94,7 +94,7 @@ function calValidateDay_(input, knownDayTypes) {
  * incoming: [{start, end}] (순서는 시작 시각 순으로 다시 정하고 라벨은 시각에서 계산한다). existing: 같은 묶음의 지금 유효한 행.
  * @return {{ok:boolean, errors:{index:number,message:string}[], keep:Object[], cancel:Object[], create:Object[]}}
  */
-function calBlocksDiff_(termType, dayType, incoming, existing) {
+function calBlocksDiff_(termType, dayType, incoming, existing, termId) {
   var errors = [];
   var list = (incoming || []).map(function (b, i) {
     return { i: i, start: schedNormHm_(b && b.start), end: schedNormHm_(b && b.end) };
@@ -110,7 +110,7 @@ function calBlocksDiff_(termType, dayType, incoming, existing) {
   list.sort(function (a, b) { return hmToMin_(a.start) - hmToMin_(b.start) || a.i - b.i; });
   var rows = list.map(function (b, k) {
     // 라벨은 시각에서 계산한다(시각만 바꿨을 때 예전 라벨이 남지 않도록)
-    return { term_type: termType, day_type: dayType, seq: String(k + 1), start: b.start, end: b.end,
+    return { term_type: termType, term_id: termId || '', day_type: dayType, seq: String(k + 1), start: b.start, end: b.end,
       label: schedBlockLabel_(b.start, b.end), status: '유효' };
   });
   validateBlocks_(rows).forEach(function (e) { errors.push({ index: list[e.index].i, message: e.message }); });
@@ -137,13 +137,13 @@ function calMonthPlans_(month, ctx) {
   var d = first;
   while (d.slice(0, 7) === month) {
     var ds = pickDaySchedule_(ctx.daySchedules, d);
-    var plan = resolveDayPlan_(d, {
-      termType: calTermTypeOn_(ctx.terms, d), daySchedule: ds, blocks: ctx.blocks, defaults: ctx.defaults
-    });
+    var on = calTermOn_(ctx.terms, d), planOf = function (row) { return resolveDayPlan_(d, Object.assign({ daySchedule: row, blocks: ctx.blocks, defaults: ctx.defaults }, on)); };
+    var plan = planOf(ds);
+    var base = ds && (ds.start || ds.end) ? planOf(Object.assign({}, ds, { start: '', end: '' })) : plan;   // 시각 칸을 비웠을 때 쓰일 시각(방학은 방학 블록)
     days.push({
       date: d, weekdayKo: ymdWeekdayKo_(d), dayType: plan.dayType, operating: plan.operating,
-      start: plan.start, end: plan.end, blockLabels: plan.blocks.map(function (b) { return b.label; }),
-      memo: plan.memo, overridden: !!ds, warnings: plan.warnings, termType: calTermTypeOn_(ctx.terms, d),
+      start: plan.start, end: plan.end, baseStart: base.start, baseEnd: base.end, blockLabels: plan.blocks.map(function (b) { return b.label; }),
+      memo: plan.memo, overridden: !!ds, warnings: plan.warnings, termType: on.termType,
       override: ds ? { operating: ds.operating, start: ds.start || '', end: ds.end || '', day_type: ds.day_type || '' } : null
     });
     d = ymdAddDays_(d, 1);
@@ -172,15 +172,14 @@ function calKnownDayTypes_(blocks) {
 
 /**
  * 순수: 규칙(vacationBlockGaps_)이 준 '방학 블록이 없는 요일 유형'에서, 그 방학에 남은 그 요일 날짜가 모두 '운영 안 함'(또는 남은 날이 없음)인 것을 뺀다 —
- * 빌려 쓸 학기 시간이 쓰일 날이 없으니 알릴 필요가 없다. 기본 네 유형만 살핀다(holiday 같은 다른 유형은 날짜별 일정으로만 생기므로 그대로 알린다).
+ * 빌려 쓸 학기 시간이 쓰일 날이 없으니 알릴 필요가 없다. holiday 같은 다른 유형은 날짜별 일정으로 그 유형을 정한 날이 있을 때만 남는다.
  * gaps = vacationBlockGaps_ 결과, daySchedules = day_schedules 행, ymd = 오늘. → 빠진 유형이 남은 방학만(missing 줄인 사본)
  */
 function calVacFilter_(gaps, daySchedules, ymd) {
-  var BASE = ['mon_thu', 'fri', 'sat', 'sun'], out = [];
+  var out = [];
   (gaps || []).forEach(function (g) {
     var from = g.start_date > ymd ? g.start_date : ymd;
     var missing = g.missing.filter(function (m) {
-      if (BASE.indexOf(m.dayType) < 0) return true;
       var running = 0;
       for (var x = from, i = 0; x <= g.end_date && i < 400; x = ymdAddDays_(x, 1), i++) {
         var ds = pickDaySchedule_(daySchedules, x);
@@ -221,10 +220,13 @@ function calRowsToken_(rows) {
   return rows.map(function (r) { return r.id + '|' + (r.updated_at || ''); }).sort().join(';');
 }
 
-/** (기간 유형, 요일 유형)의 살아 있는 블록 행 */
-function calBlockGroupRows_(blocks, tt, dt) {
+/** 블록 행이 속한 기간(결정 113): 학기 블록은 '학기'(공통), 방학 블록은 그 방학의 id */
+function calBlockPeriod_(b) { return String(b.term_type).trim() === '방학' ? ruleStr_(b.term_id) : '학기'; }
+
+/** (기간, 요일 유형)의 살아 있는 블록 행. 기간 = calBlockPeriod_ */
+function calBlockGroupRows_(blocks, period, dt) {
   return blocks.filter(function (b) {
-    return String(b.status || '').trim() !== '취소' && String(b.term_type).trim() === tt && String(b.day_type).trim() === dt;
+    return String(b.status || '').trim() !== '취소' && calBlockPeriod_(b) === period && String(b.day_type).trim() === dt;
   });
 }
 
@@ -246,7 +248,7 @@ function getScheduleData(month) {
   var groups = {};
   ctx.blocks.forEach(function (b) {
     if (String(b.status || '').trim() === '취소') return;
-    var key = b.term_type + '|' + b.day_type;
+    var key = calBlockPeriod_(b) + '|' + b.day_type;
     (groups[key] = groups[key] || []).push({ seq: b.seq, start: schedNormHm_(b.start) || b.start, end: schedNormHm_(b.end) || b.end, label: b.label || '' });
   });
   Object.keys(groups).forEach(function (k) { groups[k].sort(function (a, b) { return +a.seq - +b.seq; }); });
@@ -259,6 +261,8 @@ function getScheduleData(month) {
     canEdit: hasAnyAllowedRole_(user.roles, permissions_()['schedule.edit'].roles),
     days: calMonthPlans_(m, ctx),
     blockGroups: groups,
+    vacations: ctx.terms.filter(function (t) { return t.type === '방학' && String(t.end_date) >= today_(); }).sort(function (a, b) { return a.start_date < b.start_date ? -1 : 1; })
+      .map(function (t) { return { id: t.id, name: t.name }; }),   // 블록을 넣을 수 있는 방학(끝난 방학은 지난 출석부가 바뀌므로 뺀다)
     dayTypeNames: CAL_DAY_TYPE_KO,
     vacationGaps: hasAnyAllowedRole_(user.roles, permissions_()['schedule.edit'].roles) ? calVacationGaps_(today_()) : [],   // 관리자에게만(결정 112, C59)
     suggestedBlocks: { '학기|holiday': CAL_HOLIDAY_BLOCKS.map(function (b) { return { start: b[0], end: b[1] }; }) },
@@ -268,23 +272,24 @@ function getScheduleData(month) {
 }
 
 /**
- * (기간 유형, 요일 유형)의 블록을 통째로 바꾼다. 관리자만.
+ * (기간, 요일 유형)의 블록을 통째로 바꾼다. 관리자만. period = '학기'(모든 학기 공통) 또는 방학 운영 기간의 id(결정 113). 끝난 방학은 지난 출석부가 바뀌므로 거부.
  * @param {Object[]} blocks [{start, end}]
- * @param {string} token getScheduleData의 blockTokens[기간유형|요일유형]. 락 안에서 지금과 다르면 {ok:false, stale:true}(다른 관리자가 먼저 바꿈).
+ * @param {string} token getScheduleData의 blockTokens[기간|요일유형]. 락 안에서 지금과 다르면 {ok:false, stale:true}(다른 관리자가 먼저 바꿈).
  */
-function saveBlocks(termType, dayType, blocks, token) {
+function saveBlocks(period, dayType, blocks, token) {
   var user = requirePermission_('schedule.edit');
-  var tt = String(termType || '').trim();
+  var pd = String(period || '').trim();
   var dt = String(dayType || '').trim();
-  if (tt !== '학기' && tt !== '방학') throw new Error('기간 유형은 학기 또는 방학이어야 합니다.');
   if (!CAL_DAY_TYPE_RE.test(dt)) throw new Error('요일 유형을 목록에서 골라 주세요.');
   return withLock_(function () {
     invalidate_('db', 'blocks');
-    var existing = readAll_('blocks').filter(function (b) {
-      return String(b.status || '').trim() !== '취소' && String(b.term_type).trim() === tt && String(b.day_type).trim() === dt;
-    });
+    invalidate_('db', 'terms');
+    var vac = pd !== '학기' ? findById_('terms', pd) : null;
+    if (pd !== '학기' && (!vac || vac.type !== '방학')) throw new Error('학기 또는 방학 하나를 골라 주세요.');
+    if (vac && String(vac.end_date) < today_()) throw new Error('끝난 방학의 자습 시간은 바꿀 수 없습니다.');
+    var existing = calBlockGroupRows_(readAll_('blocks'), pd, dt);
     if (typeof token !== 'string' || token !== calRowsToken_(existing)) return { ok: false, stale: true, error: CAL_STALE_MSG };
-    var plan = calBlocksDiff_(tt, dt, blocks, existing);
+    var plan = calBlocksDiff_(vac ? '방학' : '학기', dt, blocks, existing, vac ? vac.id : '');
     if (!plan.ok) return { ok: false, errors: plan.errors };
     plan.cancel.forEach(function (r) { updateRecord_('blocks', r.id, { status: '취소' }, user.email); });
     plan.create.forEach(function (r) { appendRecord_('blocks', r, user.email); });

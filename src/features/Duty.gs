@@ -22,9 +22,9 @@ function dtyTeachers_() {
 
 /** 그날의 운영 계획(운영 여부·종료·메모). calMonthPlans_와 같은 입력으로 한 날만 푼다 */
 function dtyPlan_(ymd, ctx) {
-  var plan = resolveDayPlan_(ymd, {
-    termType: calTermTypeOn_(ctx.terms, ymd), daySchedule: pickDaySchedule_(ctx.daySchedules, ymd), blocks: ctx.blocks, defaults: ctx.defaults
-  });
+  var plan = resolveDayPlan_(ymd, Object.assign(calTermOn_(ctx.terms, ymd), {
+    daySchedule: pickDaySchedule_(ctx.daySchedules, ymd), blocks: ctx.blocks, defaults: ctx.defaults
+  }));
   plan.date = ymd;
   return plan;
 }
